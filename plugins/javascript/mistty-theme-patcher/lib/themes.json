@@ -1,0 +1,42 @@
+{
+  "al-paper": {
+    "name": "al-paper",
+    "dark": false,
+    "colors": [
+      "EFE3C6", "110C14", "110C14", "110C14", "5D535F",
+      "110C14", "110C14", "110C14", "110C14", "110C14",
+      "EFE3C6", "110C14", "CE8797", "CE8797", "110C14",
+      "EFE3C6", "AE2C68", "110C14", "EFE3C6"
+    ]
+  },
+  "al-pit": {
+    "name": "al-pit",
+    "dark": true,
+    "colors": [
+      "110C14", "EFE3C6", "EFE3C6", "EFE3C6", "948A9C",
+      "EFE3C6", "EFE3C6", "EFE3C6", "EFE3C6", "EFE3C6",
+      "110C14", "EFE3C6", "7C3056", "7C3056", "EFE3C6",
+      "110C14", "E8559A", "EFE3C6", "110C14"
+    ]
+  },
+  "amber": {
+    "name": "amber",
+    "dark": false,
+    "colors": [
+      "FFFFC1", "1B120E", "451E0D", "451E0D", "6D4F2D",
+      "7A2809", "7A2809", "6D4F2D", "6D4F2D", "7A2809",
+      "F5C15F", "1B120E", "CEA253", "CEA253", "1B120E",
+      "FFFFC1", "A35F21", "1B120E", "F5C15F"
+    ]
+  },
+  "amber-dark": {
+    "name": "amber-dark",
+    "dark": true,
+    "colors": [
+      "1B120E", "FFFFC1", "F3B44B", "F3B44B", "CEA253",
+      "D7831C", "D7831C", "CEA253", "CEA253", "D7831C",
+      "451E0D", "FFFFC1", "7A2809", "7A2809", "FFFFC1",
+      "1B120E", "FEAE36", "FFFFC1", "451E0D"
+    ]
+  }
+}

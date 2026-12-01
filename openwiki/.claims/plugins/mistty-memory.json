@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:ffc9066bc9cdb6012260899e108572380445d5603c91c8817dbf17bdf81f3c40",
+  "claims": [
+    {
+      "id": "claim_6a3cc0a03237471faafe3a17cbf984ab",
+      "statement": "mistty-memory binds one hook: memory-recall on pre_agent matched to main sessions, and capture has no hook at all; the model stores records through the memory skill running the bin CLI.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-memory/ai.mistral.vibe/hooks.toml",
+          "version": "repo-file-v1:sha256:a4b4ad53089136d867e5e4582aa245213de86ea501d25d8c269338be174f21a2"
+        }
+      ]
+    },
+    {
+      "id": "claim_ef9c58e8c0074915b8a0cd452fce1fee",
+      "statement": "Recall ranks the repo's records and the user's global records against the prompt with BM25 (k1 1.2, b 0.75), sends the best few as additional context, and keeps the hashes already sent per session so a record is given once.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-memory/hooks/memory_recall.py#L1-L10",
+          "version": "repo-lines-v1:sha256:37da9a4bfa02492fdd1cd1ddacef76a0792eade247b7db44ee330f3d581290f5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlZmI0NzJjMjlmZDg2MjFmZGI3YjIwMjUwYTQ4MDJlNzY0OWE2MmViN2M2YzlkZWFkYTE4YjVmMzk5NDliOGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1YjZlODcwNmI0MzA0N2YyYTZkYjY3ZjEzMjYzODU5NTYwNGU2N2YzNjk2Njg3NmNlMDE1OGYwMDUzZTZiZDEifQ"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-memory/lib/memory_store.py#L61-L62",
+          "version": "repo-lines-v1:sha256:0a27957ac21411748f6796f4fc8f9ea61f0ce9d04318f55fd86d93b0b1b83e63:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWZmMTQwNGE0Y2FiMjMxNzNmNWYwYWRlOTkxMjM1NTg4NTNjNTJmMDhkYzQ5ZmI4ZmNjYzAzMjZmZGM2MzkwOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjJhOGQwYzE4MTc0MWI4YjM5NDI0OWVjMjc5Nzk3ZDllMWFlMjFhMjI0NWVmMTgzYWYwMGVhMzRlODBiOTljYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODczNmYzMmNjY2FhNDJmN2RhNzBlNjFhZmM4MjdiMWFlODU3ZTc1N2E4ZTkyZmI1N2E4OWZmZmZhMWNkMWE5NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWQxY2FiZmViZWM2NTRkYjM5MDgwZTI2MzhhNDU2ZTdlNmYyOWQ0Yzc0OWVhZDljNGQ5MjRlZTE3YTcxMmI2OSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3768f6eff1a64a54b089c5e44ba12087",
+      "statement": "Records live one per line in records.jsonl per repo under ~/.vibe/mistty-hub/memory/, plus a global/ folder whose records reach every repo.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-memory/lib/memory_store.py#L49-L62",
+          "version": "repo-lines-v1:sha256:f4564fcb514fc4478b1b30e51e173da63451f82b776f27a76ec292a3742e8e00:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0N2YzMDU0MTdkYjhkMmM4NDFlM2M5MmUwY2Y2MzAzOWY3MGE2YTIxZjdhZTQ1M2FmYzg5MWJhNzQxZDQ4M2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYyYThkMGMxODE3NDFiOGIzOTQyNDllYzI3OTc5N2Q5ZTFhZTIxYTIyNDVlZjE4M2FmMDBlYTM0ZTgwYjk5Y2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc4NWU2MWI0YmZlZjJhNTkyM2NjZDY5YjI2MzE0ZTRhZDI5ZDczNTE2ZDA4ZmZlYjZjMGQyNWMzN2FmYTYxNjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFkMWNhYmZlYmVjNjU0ZGIzOTA4MGUyNjM4YTQ1NmU3ZTZmMjlkNGM3NDllYWQ5YzRkOTI0ZWUxN2E3MTJiNjkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_846c34fa655242baa5ff9b803d4c799e",
+      "statement": "The dedup ladder decides a new candidate: a near-duplicate bumps the existing record's count, a close record with a flipped negation or number is kept as contested pointing at the record it disputes, and a forgotten record never comes back.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-memory/README.md#L5-L5",
+          "version": "repo-lines-v1:sha256:d9283c8c1140ded3e1501f06781868acd38e74fee7bc9ee922c7252947ede746:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDkyODNjOGMxMTQwZGVkM2UxNTAxZjA2NzgxODY4YWNkMzhlNzRmZWU3YmM5ZWU5MjJjNzI1Mjk0N2VkZTc0NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDkyODNjOGMxMTQwZGVkM2UxNTAxZjA2NzgxODY4YWNkMzhlNzRmZWU3YmM5ZWU5MjJjNzI1Mjk0N2VkZTc0NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzRkY2QxM2ViOTBmOGQyZmUxZTFhYThiOGZlZWE4MTNhYmQzMzA4MmFhYmViYTJhZTJmODk3ODAwZjhmODVmZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGYxZjQwY2RiYTVkOTI2MGZkNzQ4ZDRmMzQzODI4ZWExMTUyNGQ3M2ZmM2VjMDc4ZDMzODEzZTJhMDU0ZTRiMiJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-memory/lib/memory_store.py#L125-L145",
+          "version": "repo-lines-v1:sha256:d6f1216027b5131370f7c94f8d28bbb8dbd217a0eb19af4f27d08f49f4d7106f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4YWIxYmQwMjZkODg3M2ZhNmI4ZDI3YzhjNmZmZjE1YWUwODAxYWUzYTk4OGU3MmYxYWMwNWZiMmI3ZGM5ODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkNmFkMTAwZjQwM2QwOGIzY2QwYzUwMGY1MjM0Zjc0ZWZjOTEwY2Y0ZTE0MDc1ZTk5YWRmNzI0NTk2MDZjNDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUyN2Q5MzA2ZTNmNjI5YmM4NGU1ZWE3NzE5OGFhODdlODBmMGY5OTAyYjk3NjkwNTcwYmU1ZjBmN2UyZTgzNzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFhYTc2MmQ1MTA3Nzk1ODFkNGZkZjNkNTc5OGFlY2NkOTQxMzQ1ZTNmYmY4ODZjNDIyNzQzM2VmOTBiZjZlMDQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d9c4f372b6fb4dcd8546c193b53e2b83",
+      "statement": "The parity test runs the same scenario steps through both twins in two temp homes with two temp repos and compares every file under the two homes byte for byte, the repo-hash folder name normalized.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/javascript/mistty-memory/tests/parity.test.ts#L1-L10",
+          "version": "repo-lines-v1:sha256:002d0a9744f62b0ec2291fbc98fe0dc14bcd11a66d4b82371ab1b75516923959:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhYTQwZmZjYTNiMTNhNDIyZjA1ZmYyYzAyZjNhYTJiZTIwNWNhZmNkOGUwMTE4NmYwOGQ3MWI4YzA4YzcwNDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNlYzExNjYyZGJmMmM2MzQ3YWI2NmVjNzNkYWZmMTA5ZWM0M2ZkZDczNmZkMWY1NmE4NzZkNjlkZjQxYzliNDAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ebf8b553087e43e1910772686a918f55",
+      "statement": "The CLI also imports a markdown index, turning each list line into a record as a dry run until --apply.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-memory/README.md#L5-L5",
+          "version": "repo-lines-v1:sha256:d9283c8c1140ded3e1501f06781868acd38e74fee7bc9ee922c7252947ede746:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDkyODNjOGMxMTQwZGVkM2UxNTAxZjA2NzgxODY4YWNkMzhlNzRmZWU3YmM5ZWU5MjJjNzI1Mjk0N2VkZTc0NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDkyODNjOGMxMTQwZGVkM2UxNTAxZjA2NzgxODY4YWNkMzhlNzRmZWU3YmM5ZWU5MjJjNzI1Mjk0N2VkZTc0NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzRkY2QxM2ViOTBmOGQyZmUxZTFhYThiOGZlZWE4MTNhYmQzMzA4MmFhYmViYTJhZTJmODk3ODAwZjhmODVmZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGYxZjQwY2RiYTVkOTI2MGZkNzQ4ZDRmMzQzODI4ZWExMTUyNGQ3M2ZmM2VjMDc4ZDMzODEzZTJhMDU0ZTRiMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7f9a3d56eac6439492d6709ffb17d79c",
+      "statement": "mistty-memory ships a worked EXAMPLES.md demo where a spoken tab-indentation rule is stored through the memory skill, fed back as recall context on the next message, and listed and forgotten from the user's own terminal through the same CLI.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-memory/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:5eb64c24ca0b5ff0c75fef30eaed21f0b6ed733fdfe9f41dc12b8e3d30278be6"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}

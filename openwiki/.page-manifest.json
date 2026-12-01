@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/architecture/build-and-install.md": {
+      "pageVersion": "sha256:46c7c7de43e964ad54325f59c5492c1d7ba531397e7d2fa79689633a030336e8",
+      "completedBy": "vibe",
+      "completedRunId": "8dddd8cc-dd3f-4d67-962f-d68f73295421",
+      "gitHead": "97292ad64842ff302286a1c257f293bd7ab5fa10",
+      "sourceFingerprint": "sha256:ba910cf03e33cc28c2bc953592ef575630ffc9c45e485e1e7ccbabca712cffd4"
+    },
+    "/openwiki/architecture/hooks-and-lifecycle.md": {
+      "gitHead": "1d27ebb9ccda7da3660e684514eb0350ec7320be",
+      "sourceFingerprint": "sha256:2c971195da20c373de3ecc79dcb5c86edb9e379c06b3f6ab3f4362ba6dec163c",
+      "pageVersion": "sha256:fa7e91aa7cbc04ee9ea56cffc825beb476b4132e3fafe0dfec3ff4b979ec99e2",
+      "completedBy": "vibe",
+      "completedRunId": "34400710-1c5f-497a-aa39-5a2a05db2e7b"
+    },
+    "/openwiki/architecture/installer-picker.md": {
+      "pageVersion": "sha256:8456d781b668ba8351992db43a8bc84257f4d6940136941ecb1a70b6bef45655",
+      "completedBy": "vibe",
+      "completedRunId": "8dddd8cc-dd3f-4d67-962f-d68f73295421",
+      "gitHead": "97292ad64842ff302286a1c257f293bd7ab5fa10",
+      "sourceFingerprint": "sha256:ba910cf03e33cc28c2bc953592ef575630ffc9c45e485e1e7ccbabca712cffd4"
+    },
+    "/openwiki/architecture/plugin-layout.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:457971c0a8047f36d9823196020b5f7af660fa98ab8612eeb9cd8140f58f077b",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/architecture/state-and-sandbox.md": {
+      "gitHead": "1d27ebb9ccda7da3660e684514eb0350ec7320be",
+      "sourceFingerprint": "sha256:2c971195da20c373de3ecc79dcb5c86edb9e379c06b3f6ab3f4362ba6dec163c",
+      "pageVersion": "sha256:f13f6472f5ef8cdc38e16133937bb20de3e0d8f6fd4b52271c23dbb99dfdbf2f",
+      "completedBy": "vibe",
+      "completedRunId": "34400710-1c5f-497a-aa39-5a2a05db2e7b"
+    },
+    "/openwiki/guides/adding-a-plugin.md": {
+      "gitHead": "1d27ebb9ccda7da3660e684514eb0350ec7320be",
+      "sourceFingerprint": "sha256:2c971195da20c373de3ecc79dcb5c86edb9e379c06b3f6ab3f4362ba6dec163c",
+      "pageVersion": "sha256:c8c95ddd5d74be440573c185a36ffc87aa733a640e07c47f1668c4772476b42c",
+      "completedBy": "vibe",
+      "completedRunId": "34400710-1c5f-497a-aa39-5a2a05db2e7b"
+    },
+    "/openwiki/overview.md": {
+      "pageVersion": "sha256:ad73f1f0c8a710114c2553cdac44e40039fb414575e87b80ff313749f6c56a21",
+      "completedBy": "vibe",
+      "completedRunId": "8dddd8cc-dd3f-4d67-962f-d68f73295421",
+      "gitHead": "97292ad64842ff302286a1c257f293bd7ab5fa10",
+      "sourceFingerprint": "sha256:ba910cf03e33cc28c2bc953592ef575630ffc9c45e485e1e7ccbabca712cffd4"
+    },
+    "/openwiki/plugins/mistty-checks.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:66fbe8338de5797279fc759cc8ad1f94f63eb48019eb05da26bd2a9871668935",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/plugins/mistty-decisions.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:c83bba4c2210cfac7c6b1b923ef3f4914a1444260b02da5689b9106f4ee3320b",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/plugins/mistty-gates.md": {
+      "gitHead": "c7a70a017e9361e387bbeefad401208faaf8a291",
+      "sourceFingerprint": "sha256:c70ccc040cda7b80f0401f40d5c3a17aba77afb708a53b4215b51e963a609a1e",
+      "pageVersion": "sha256:4f5b5e4d545b13ef11a6c65f52ae4a4bac20f067bc3ec5e10d2b2b13c5c12823",
+      "completedBy": "vibe",
+      "completedRunId": "a351c18a-1e62-4fb9-8682-9433c21ddbf0"
+    },
+    "/openwiki/plugins/mistty-herdr.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:5b29445dd488b435609b35223bb25236e22f83a05a2b87229dedbd95261137ae",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/plugins/mistty-hub.md": {
+      "gitHead": "93c3f153abc0776e72694d027e40071c7bcee354",
+      "sourceFingerprint": "sha256:7d4ae6b8e61d7de192fb3d43bf1f153d5959ce0491b44f1b70841ed6cf1e0e6e",
+      "pageVersion": "sha256:7f14e6442ba143116201dd7f51bd7e54615da53e730032fbba208ebd70a9dc9a",
+      "completedBy": "vibe",
+      "completedRunId": "58fd5efe-3943-4236-9c71-e49fbb18d352"
+    },
+    "/openwiki/plugins/mistty-memory.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:ffc9066bc9cdb6012260899e108572380445d5603c91c8817dbf17bdf81f3c40",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/plugins/mistty-sandbox.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:846fccf11c45c191264cec2e492926e7ba8d874be1c180dbc48ff9d9c6bddeda",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/plugins/mistty-skills.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:0d4a5a5529c996e3fe8e962a7519488bcb316974014d793a1e375543789ca43c",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/plugins/mistty-style.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:a472041d83501bba697565c3a758e6521c37151d7ee961ebe4bb06a391bcb6a5",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/plugins/mistty-theme-patcher.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:7038456336805186ceae2d50247ef1cf88ac10ec15256ede0c64896b8c3783a2",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/plugins/mistty-tmux.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:ddc36b2db72d1b614e253cd1bff4cc58ecc642f02fd16403e9e812e18f611790",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/plugins/openwiki.md": {
+      "gitHead": "0d1da4d6ec53d06316f98585554fa0917755a997",
+      "sourceFingerprint": "sha256:787e015bb2413a9b6009afacb7fd54e95b23269943cfe68538c84df1e4d2d091",
+      "pageVersion": "sha256:409e861d99a434a79486cedb5bc3fc4dc555fca6bd85e5c0f3b93e0ed713b0cd",
+      "completedBy": "vibe",
+      "completedRunId": "6cc9535a-5d91-46c7-8b9c-db5044c8ef26"
+    },
+    "/openwiki/quickstart.md": {
+      "pageVersion": "sha256:7f1713a2b55479ada620105088f35a849e3700f515a55606d401208d6efed699",
+      "completedBy": "vibe",
+      "completedRunId": "8dddd8cc-dd3f-4d67-962f-d68f73295421",
+      "gitHead": "97292ad64842ff302286a1c257f293bd7ab5fa10",
+      "sourceFingerprint": "sha256:ba910cf03e33cc28c2bc953592ef575630ffc9c45e485e1e7ccbabca712cffd4"
+    },
+    "/openwiki/reference/plugins.md": {
+      "pageVersion": "sha256:23e8f230daa8390ef307b23b510021acce6608e10c47427fa607836d3f301071",
+      "completedBy": "vibe",
+      "completedRunId": "8dddd8cc-dd3f-4d67-962f-d68f73295421",
+      "gitHead": "97292ad64842ff302286a1c257f293bd7ab5fa10",
+      "sourceFingerprint": "sha256:ba910cf03e33cc28c2bc953592ef575630ffc9c45e485e1e7ccbabca712cffd4"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "mistty-hub",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Plugins for Mistral Vibe 3.1.4 and later.",
+  "engines": {
+    "node": ">=26.13.1"
+  },
+  "scripts": {
+    "build": "python3 scripts/build.py",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:agents": "eslint --no-ignore \".agents/**/*.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "26.6.10",
+    "@typescript-eslint/eslint-plugin": "8.74.0",
+    "@typescript-eslint/parser": "8.74.0",
+    "eslint": "8.57.1",
+    "typescript": "5.9.3"
+  }
+}

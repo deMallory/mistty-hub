@@ -1,0 +1,26 @@
+# Every hook runs the same script; it reads hook_event_name from stdin.
+# Outside a herdr pane the script exits at once.
+
+[[hooks]]
+name = "herdr-working"
+type = "pre_agent"
+command = "node \"${PLUGIN_ROOT}/hooks/herdr-report.ts\""
+timeout = 5
+
+[[hooks]]
+name = "herdr-resumed"
+type = "post_tool"
+command = "node \"${PLUGIN_ROOT}/hooks/herdr-report.ts\""
+timeout = 5
+
+[[hooks]]
+name = "herdr-notification"
+type = "notification"
+command = "node \"${PLUGIN_ROOT}/hooks/herdr-report.ts\""
+timeout = 5
+
+[[hooks]]
+name = "herdr-release"
+type = "session_end"
+command = "node \"${PLUGIN_ROOT}/hooks/herdr-report.ts\""
+timeout = 5

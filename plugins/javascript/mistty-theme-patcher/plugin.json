@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "mistty-theme-patcher",
+  "version": "0.1.0",
+  "description": "Installs the hub's themes (al-paper, al-pit, amber, amber-dark) into the official Vibe binary through a modal picker, by overwriting a built-in theme row.",
+  "author": {
+    "name": "deMallory"
+  },
+  "extensions": {
+    "ai.mistral.vibe": {
+      "schemaVersion": 1,
+      "toolNamespace": "mistty_theme_patcher"
+    }
+  }
+}

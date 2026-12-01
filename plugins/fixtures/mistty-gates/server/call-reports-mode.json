@@ -1,0 +1,20 @@
+{
+  "state": "work",
+  "session_folder": true,
+  "input": [
+    { "id": 1, "method": "tools/call", "params": { "name": "mistty_mode", "arguments": {} } }
+  ],
+  "expect": {
+    "exit_code": 0,
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [{ "type": "text", "text": "{\"mode\": \"work\"}" }],
+          "structuredContent": { "mode": "work" }
+        }
+      }
+    ]
+  }
+}

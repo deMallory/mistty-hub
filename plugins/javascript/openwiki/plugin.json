@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "openwiki",
+  "version": "0.1.0",
+  "description": "Wraps the OpenWiki CLI (npm package openwiki): stdio MCP tools to search, read, and generate a repository's Markdown wiki, plus OpenWiki's agent skill.",
+  "author": {
+    "name": "deMallory"
+  },
+  "extensions": {
+    "ai.mistral.vibe": {
+      "schemaVersion": 1,
+      "toolNamespace": "openwiki"
+    }
+  }
+}

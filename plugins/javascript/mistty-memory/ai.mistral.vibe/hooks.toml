@@ -1,0 +1,36 @@
+# Recall: the records that match the message go to the model as context.
+# Capture: the pre_agent hook scores the prompt and logs candidate records
+# to candidates.jsonl; the user confirms them through the CLI's accept.
+
+[[hooks]]
+name = "memory-recall"
+type = "pre_agent"
+match = "main"
+timeout = 10
+command = "node \"${PLUGIN_ROOT}/hooks/memory-recall.ts\""
+
+[[hooks]]
+name = "memory-capture"
+type = "pre_agent"
+match = "main"
+timeout = 5
+command = "node \"${PLUGIN_ROOT}/hooks/memory-capture.ts\""
+
+# Rule checks: a rule with a check denies a breaking tool call on pre_tool,
+# or sends the final reply back on post_agent. match "*" covers every tool
+# and every agent, subagents included; the reply hook allows a subagent turn
+# itself, since a retry there would replace the report the parent receives.
+
+[[hooks]]
+name = "rule-check-call"
+type = "pre_tool"
+match = "*"
+timeout = 5
+command = "node \"${PLUGIN_ROOT}/hooks/rule-check-call.ts\""
+
+[[hooks]]
+name = "rule-check-reply"
+type = "post_agent"
+match = "*"
+timeout = 5
+command = "node \"${PLUGIN_ROOT}/hooks/rule-check-reply.ts\""

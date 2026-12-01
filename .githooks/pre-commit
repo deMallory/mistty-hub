@@ -1,0 +1,4 @@
+#!/bin/sh
+# Leak guard shim. Install with: git config core.hooksPath .githooks
+root=$(git rev-parse --show-toplevel) || exit 1
+exec python3 "$root/scripts/leak_guard.py" staged

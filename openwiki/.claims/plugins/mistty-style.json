@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:a472041d83501bba697565c3a758e6521c37151d7ee961ebe4bb06a391bcb6a5",
+  "claims": [
+    {
+      "id": "claim_796886014b6a4010878a4ecf2bfca427",
+      "statement": "mistty-style binds one pre_agent hook matched to main sessions, so the voice reminder rides every user message in root sessions and a subagent never gets it.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-style/ai.mistral.vibe/hooks.toml",
+          "version": "repo-file-v1:sha256:6f150993bbf7fe49c4c27c529fecfc802f58ec0342516107ded0f04c3c1b4784"
+        }
+      ]
+    },
+    {
+      "id": "claim_e3a0359d79224449bca681b4f6efa648",
+      "statement": "The hook answers with additional_context and no system message, so the transcript never shows the reminder; the reminder is a short form of the rules that names the voice knowledge page for the full text.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-style/hooks/style_reminder.py#L17-L35",
+          "version": "repo-lines-v1:sha256:47ed396026f5140db7c4c57a82fab7b427412b5df60a0ed983b91ed0328f058e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllNmYzZWZlYWJmOTcwZjM3YjgzNjRkYTAwOWZkYjkwMjk3MjE4ZDM3MGE4N2UyMGRiMTE5MWZjYTE3NTczM2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE4ZTk5MjMyY2QzYTMwOWY1MGNiZDZmNjYyMTI3ZWVhYWZjZTFmNzM2MjkyZGVmYjExM2Q5ODFhMjBjN2Q4NTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUzNjExZmNhZTA0ZmQzMGY3MWNmNGE1OWQ4OTgxNWZlOGJkNDQ5M2IyMzY2OTRiZmRlMjk1NjhjYzJiYTA3YTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4d3d53dbb0424d57ac1c43830aa26240",
+      "statement": "The full voice rules ship as the voice knowledge page inside the plugin's ai.mistral.vibe knowledge folder.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-style/ai.mistral.vibe/knowledge/voice/KNOWLEDGE.md#L1-L12",
+          "version": "repo-lines-v1:sha256:a36cd6cd19e869c9e659f3505acb9c0f04076313378ca828caf0efff4d43a23d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1MmQ3MTExMDNkNTBhNDM3ODMwYzZmYmNkMDRmYjRiYWI0OWEwZjgyZjZkMjZkMWM3OTFjNmU4NDg4ZGQwOTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3MzZiMDZkZTE0ZGMwYTlkYzI5MTE5YWFiZGI4N2VhNzFlNjRmYzhjOWUyMjE1ODgyZjU1MDY4MWMxNTdiN2MifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0c70a7d5e1774fcc87a3fdd036352b3d",
+      "statement": "In the TypeScript twin the reminder wording moved from hooks into constants/reminder.ts, the plugin's one extracted module.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/javascript/mistty-style/constants/reminder.ts",
+          "version": "repo-file-v1:sha256:7f7de365994aabbb0422ad69b7285ec825d599c9b225e79b5b4d1e56aef1f9b2"
+        }
+      ]
+    },
+    {
+      "id": "claim_d684389001d648d0a679b05e846d86ff",
+      "statement": "mistty-style ships a worked EXAMPLES.md demo where an announcement request is answered in the voice rules, result first and ending on the decision, driven by the per-message reminder.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-style/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:40625b86973c8a54c1ea888597e6859fd0d6c1a9ab948764f5018f8209ee6b26"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:8456d781b668ba8351992db43a8bc84257f4d6940136941ecb1a70b6bef45655",
+  "claims": [
+    {
+      "id": "claim_be17917d177d441a942436059daf5e62",
+      "statement": "the picker is a three-step flow: plugin toggles with live filter, language twin modal, review/install modal",
+      "evidence": [
+        {
+          "resource": "repo://installer/src/cli.ts",
+          "version": "repo-file-v1:sha256:f143ec8769e9b039db3fd39dc40472b6f11954ba4946dc6b8227da0bf922c185"
+        }
+      ]
+    },
+    {
+      "id": "claim_27f86ad55e474191a7cea78175469282",
+      "statement": "screens are pure functions returning ANSI strings, redrawn in place with cursor-up rewrites at a fixed frame height",
+      "evidence": [
+        {
+          "resource": "repo://installer/src/lib/anim.ts",
+          "version": "repo-file-v1:sha256:10a3a78f361e795f825ddfd43ebe939d07036a1b2cb5012b3142b26dac08cbb7"
+        },
+        {
+          "resource": "repo://installer/src/lib/screen.ts",
+          "version": "repo-file-v1:sha256:2bc6bed85dc553421cbbeec4b9cd6e08f15af491290cf41986b7a4b4dc573f06"
+        }
+      ]
+    },
+    {
+      "id": "claim_9c08a03705a34844b66e82664fb1b39a",
+      "statement": "the palette maps the Paper amber tokens to 24-bit ANSI hex and all 18 unicode-animations spinner sets are vendored as raw frame data with zero runtime dependencies",
+      "evidence": [
+        {
+          "resource": "repo://installer/package.json",
+          "version": "repo-file-v1:sha256:5a3ab24f48454101d0cedd059f9363f8d97283193d712f6e62a2634b90d6984d"
+        },
+        {
+          "resource": "repo://installer/src/constants/palette.ts",
+          "version": "repo-file-v1:sha256:b2003d92005f54aba28fec3920c79d9d07979433fb92fbbccc472b69e21754c9"
+        },
+        {
+          "resource": "repo://installer/src/constants/spinners.ts",
+          "version": "repo-file-v1:sha256:d7a86332b6d10979c6296f4fee908444c7a502b8b42c0e904277c4417af048d0"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-28T18:36:13.449Z"
+  }
+}

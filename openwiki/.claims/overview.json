@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:ad73f1f0c8a710114c2553cdac44e40039fb414575e87b80ff313749f6c56a21",
+  "claims": [
+    {
+      "id": "claim_1b3b860b40654623925d0e57721f2bfa",
+      "statement": "Each hub plugin ports one feature and works alone; users pick the plugins they want.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L26-L26",
+          "version": "repo-lines-v1:sha256:9624da6b410fd4e1d1db290eb4403f1496d0464a505ff82a16d795e30b045380:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTYyNGRhNmI0MTBmZDRlMWQxZGIyOTBlYjQ0MDNmMTQ5NmQwNDY0YTUwNWZmODJhMTZkNzk1ZTMwYjA0NTM4MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTYyNGRhNmI0MTBmZDRlMWQxZGIyOTBlYjQ0MDNmMTQ5NmQwNDY0YTUwNWZmODJhMTZkNzk1ZTMwYjA0NTM4MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWE3ZTI3YzIxYmVkMDFiMzVjNDRmN2RmNDlmMzc3YmM1N2U1NTUzNDUyZDE0Y2NiZWEzNDhhY2Y2NTNhMDNlNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWNkNTdjNzBiZTA1Mjg0M2FmZjk4OTI1ZDcxZGIxZjJkYTFlOTc0ZTE2ZjZkZjU3NWNmZDY0MWVmNjUwZGRmZiJ9"
+        },
+        {
+          "resource": "repo://README.md#L5-L6",
+          "version": "repo-lines-v1:sha256:c9f4115a51b13ec8253c4fb52ab2701e977e08bbd7fe4ce8334a25659fb7da20:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzMwYmFlOWY4YjM0NjBjNjZjMTg1MjU4MjAxM2QyZGQ2ZTM3NmY1Y2M4MzI5MjU3YjE0MmRlYWI4ZjA5MWNlNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjEzMzZmZGRmMWY4N2I4ZDJhZjYwMjM1ZjJjZGJiZTA3NTM1NzQ5ZWU4NmY5OTMwMDM4ZmU0YTcxMTgxMThlNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTVhMjIyYWEyZDk5YmM2ZDA5MWQyMDFmYmYyNzE3Y2E3NWY2N2M4ZGRlOGE3NmI1OTgzNzEwMTNjMGY3MDVlZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c76e54b5fd734906a091fbd5bf575745",
+      "statement": "Install copies or links plugins into ~/.vibe/plugins/ via scripts/install.py, and a new Vibe session is required because hooks bind at session start.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L18-L18",
+          "version": "repo-lines-v1:sha256:c51f3a5da145e2643edac503047bb20ab4d4317b7c3e0375f5850fcd1d12c2e1:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzUxZjNhNWRhMTQ1ZTI2NDNlZGFjNTAzMDQ3YmIyMGFiNGQ0MzE3YjdjM2UwMzc1ZjU4NTBmY2QxZDEyYzJlMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzUxZjNhNWRhMTQ1ZTI2NDNlZGFjNTAzMDQ3YmIyMGFiNGQ0MzE3YjdjM2UwMzc1ZjU4NTBmY2QxZDEyYzJlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzk4OGFjZjY4Y2Y5MDcyYzg3OGM2NzljYzliNGEzNWVmOGVjMzg5OWYwNWE0ZGQ4MTI4YmJmMDg1MjNhNGFhZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDA1OTMxYzc0Nzc0NTFlN2E2NjQwNjc2NjIxOWJhOWFmNGZmMGNlODhkM2NjZGFmNTEwZDdjMmZkMGI2NTlhNCJ9"
+        },
+        {
+          "resource": "repo://README.md#L42-L42",
+          "version": "repo-lines-v1:sha256:d3298e1d4be59c0e655dbd4758daeab5e7e698e459ae33b6129ea69b98fec500:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDMyOThlMWQ0YmU1OWMwZTY1NWRiZDQ3NThkYWVhYjVlN2U2OThlNDU5YWUzM2I2MTI5ZWE2OWI5OGZlYzUwMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDMyOThlMWQ0YmU1OWMwZTY1NWRiZDQ3NThkYWVhYjVlN2U2OThlNDU5YWUzM2I2MTI5ZWE2OWI5OGZlYzUwMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjdhNzdmZWE1MmI5YzRiZTM2MmU4MjY0OGMyZGQ0OTJlMWU1MGEwMGM4N2Y4NjUzZTZkNjA4ZWJmYWVlODUyNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2VlYTM3NGY3Y2Q0YmRhNjExMzE1MjY4YzUzZWE3YzQzNGZkYzlmMDRkYmI0ODA4ZDAxYWU0MzAwM2ZhYTk2OSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_cd01b69002b84c8ba7e8269d33408d39",
+      "statement": "twelve plugins live in plugins/python, including mistty-hub which adds /hub and /hub-tooling",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:73c43e43ea2acf80d78c1a31f8da3b29959783d0a08f1ccb23005192c3875ce6"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-hub/plugin.json",
+          "version": "repo-file-v1:sha256:669693401243f1467107505082a74398b7060ed8f2840243fb2990cbb56be266"
+        }
+      ]
+    },
+    {
+      "id": "claim_8c8a4791829c473db81c23c32955313d",
+      "statement": "a Node installer with an animated picker lives in installer/ and ships as the npm package mistty-hub",
+      "evidence": [
+        {
+          "resource": "repo://installer/README.md",
+          "version": "repo-file-v1:sha256:00f76d6805ddefb1e5e2827f29748a54857919bf60713623f388f4921251fad3"
+        },
+        {
+          "resource": "repo://installer/package.json",
+          "version": "repo-file-v1:sha256:5a3ab24f48454101d0cedd059f9363f8d97283193d712f6e62a2634b90d6984d"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-28T18:36:13.449Z"
+  }
+}

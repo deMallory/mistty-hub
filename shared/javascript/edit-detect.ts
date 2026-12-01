@@ -1,0 +1,564 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { analyzeShellCommandPolicy, gitRepositoryIdentity } from './shell-policy.ts';
+import { resolve, ValueError, type ToolCall } from './call.ts';
+
+export { readCall, resolve } from './call.ts';
+export type { ToolCall } from './call.ts';
+
+/**
+ * Decide whether a Vibe tool call edits files, touches a secret, or commits
+ * conflict markers. Ported from the hub's Python `shared/python/edit_detect.py`:
+ * a small stdlib lexer, failing closed, so any syntax it cannot read counts as
+ * an edit. A call through a tool this module does not know is never an edit.
+ */
+
+// Qualified 3.1.4 names, plus the names the model calls them by, so a replayed
+// or translated call still classifies.
+const FILE_WRITERS = new Set([
+  'file_system.write_file',
+  'file_system.edit',
+  'write_file',
+  'edit',
+]);
+const SHELLS = new Set([ 'file_system.bash', 'bash', 'process.start', 'process_start' ]);
+// Text written to a live process's stdin: no command the gate can read.
+const ALWAYS_MUTATING = new Set([ 'process.write', 'process_write' ]);
+
+const SECRET_NAMES = new Set([ '.env', '.envrc', 'id_rsa', 'id_ed25519', 'id_ecdsa', 'credentials.json' ]);
+const SECRET_SUFFIXES = [ '.pem', '.key', '.p12', '.pfx', '.kdbx' ];
+const SECRET_NAME_OK = new Set([ '.env.example', '.env.sample', '.env.template' ]);
+const SECRET_IN_COMMAND =
+  /(?:^|[\s/\\="'`])(\.env(?:\.[\w-]+)?|id_rsa|id_ed25519|id_ecdsa|credentials\.json|[\w.-]+\.(?:pem|key|p12|pfx|kdbx))(?=$|[\s/\\="'`])/gi;
+
+const READ_ONLY = new Set([
+  'ls', 'cat', 'pwd', 'rg', 'grep', 'find', 'head', 'tail', 'wc', 'echo', 'which',
+  'whoami', 'date', 'true', 'false', 'cd', 'tree', 'stat', 'file', 'git',
+  // Their writing variants (sed -i, sort -o, uniq's output operand) are caught
+  // by the option rules, which run for every program here.
+  'sed', 'sort', 'uniq', 'tr', 'cut', 'jq',
+]);
+const READ_ONLY_GIT = new Set([ 'status', 'diff', 'log', 'show', 'blame', 'rev-parse' ]);
+// git show takes log's options and blame --textconv runs diff drivers.
+const GIT_CHECKED_AS = new Map([
+  [ 'show', 'log' ],
+  [ 'blame', 'diff' ],
+]);
+const RG_EXEC_OPTIONS = new Set([ '--pre', '--hostname-bin' ]);
+const TEST_DIR_NAMES = new Set([ 'test', 'tests', '__tests__' ]);
+const TEST_FILE_SUFFIXES = [ '_test.py', '.test.ts', '.spec.ts', '.test.js', '.spec.js' ];
+
+const COMPOUND_WORDS = new Set([
+  'if', 'then', 'elif', 'else', 'fi', 'for', 'while', 'until', 'do', 'done',
+  'case', 'esac', 'function', 'select', '[[', ']]', '[', 'coproc',
+]);
+const CD_COMMANDS = new Set([ 'cd', 'pushd', 'chdir' ]);
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+const DISCARD_TARGET = '/dev/null';
+
+const GIT_GLOBAL_OPTS = String.raw`(?:\s+-C\s*\S+|\s+--git-dir[=\s]\S+|\s+--work-tree[=\s]\S+|\s+-c\s+\S+=\S+)*`;
+const COMMIT = new RegExp(String.raw`\bgit` + GIT_GLOBAL_OPTS + String.raw`\s+commit\b`);
+const MARKER_LINE = /^(?<file>.+?):\d+: leftover conflict marker\.?$/;
+const SCAN_TIMEOUT_MS = 10_000;
+
+/** Whether the call mutates anything: a writer tool, or a mutating shell command. */
+export const isMutation = (call: ToolCall): boolean => {
+  if (ALWAYS_MUTATING.has(call.tool) || FILE_WRITERS.has(call.tool)) {return true}
+
+  if (!SHELLS.has(call.tool)) {return false}
+
+  if (null === call.command || call.overridden) {return true}
+
+  return shellMutates(call.command, call.cwd, call.shellCwd);
+};
+
+/** Whether a shell command writes, judged part by part after splitting. */
+export const shellMutates = (command: string, cwd: string, shellCwd: string): boolean => {
+  const { parts, reasons } = splitShell(command);
+
+  // Redirects, substitutions and env prefixes all land in reasons, so a write
+  // cannot hide behind a read-only program name.
+  if (null === parts || 0 < reasons.length) {return true}
+  const possibleCwds = new Set([ shellCwd ]);
+  let cwdUnknown = false;
+
+  for (const part of parts) {
+    let tokens: string[];
+    try {
+      tokens = shlexSplit(part);
+    } catch {
+      return true;
+    }
+
+    if (0 === tokens.length) {continue}
+
+    if (null !== partReason(tokens)) {return true}
+    cwdUnknown = followCd(tokens, possibleCwds) || cwdUnknown;
+
+    if (commandMutates(tokens)) {return true}
+
+    if ('git' === tokens[0] && (cwdUnknown || !sameRepository(possibleCwds, cwd))) {return true}
+  }
+
+  return false;
+};
+
+/** Whether one already-tokenized command mutates. */
+export const commandMutates = (tokens: readonly string[]): boolean => {
+  if (0 === tokens.length) {return false}
+  // Exact match: `./scripts/cat` runs whatever the repo put there.
+  const program = tokens[0] as string;
+  let args = tokens.slice(1);
+
+  if (!READ_ONLY.has(program)) {return true}
+
+  if ('git' === program) {
+    if (0 === args.length || !READ_ONLY_GIT.has(args[0] as string)) {return true}
+    const checkedAs = GIT_CHECKED_AS.get(args[0] as string) ?? (args[0] as string);
+    args = [ checkedAs, ...args.slice(1) ];
+    tokens = [ 'git', ...args ];
+  }
+
+  if ('rg' === program && args.some(arg => RG_EXEC_OPTIONS.has(arg.split('=')[0] ?? ''))) {return true}
+
+  return analyzeShellCommandPolicy(tokens).requiresApproval;
+};
+
+/** Whether the call touches a secret path or names one in its command. */
+export const touchesSecret = (call: ToolCall): boolean => {
+  if (call.paths.some(p => isSecret(p))) {return true}
+
+  if (null === call.command) {return false}
+
+  for (const match of call.command.matchAll(SECRET_IN_COMMAND)) {
+    const group = match[1];
+
+    if (undefined !== group && !SECRET_NAME_OK.has(group.toLowerCase())) {return true}
+  }
+
+  return false;
+};
+
+/** Whether the path names a secret file. */
+export const isSecret = (p: string): boolean => {
+  const name = path.basename(p).toLowerCase();
+
+  if (SECRET_NAME_OK.has(name)) {return false}
+
+  if (SECRET_NAMES.has(name) || name.startsWith('.env')) {return true}
+
+  return SECRET_SUFFIXES.some(suffix => name.endsWith(suffix));
+};
+
+/** Whether the path is a test path: a test directory or a test file name. */
+export const isTestPath = (p: string): boolean => {
+  if (p.split('/').some(part => TEST_DIR_NAMES.has(part.toLowerCase()))) {return true}
+  const name = path.basename(p).toLowerCase();
+
+  return name.startsWith('test_') || TEST_FILE_SUFFIXES.some(suffix => name.endsWith(suffix));
+};
+
+const isErrnoException = (error: unknown): error is NodeJS.ErrnoException =>
+  error instanceof Error && 'code' in error && 'string' === typeof (error as NodeJS.ErrnoException).code;
+
+/**
+ * Resolve symlinks like Python's `os.path.realpath`: the longest existing
+ * ancestor resolves and a missing tail is re-appended. A `ValueError` (NUL
+ * byte) propagates, matching the Python twin. Exported so `state.ts` compares
+ * project keys with the same resolution.
+ */
+export const real = (p: string): string => {
+  const missing: string[] = [];
+  let current = p;
+
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync(current), ...missing.reverse());
+    } catch (error) {
+      if (error instanceof ValueError) {throw error}
+
+      if (!isErrnoException(error)) {throw error}
+      const parent = path.dirname(current);
+
+      if (parent === current) {throw error}
+      missing.push(path.basename(current));
+      current = parent;
+    }
+  }
+};
+
+const isRelativeTo = (p: string, base: string): boolean => {
+  const rel = path.relative(base, p);
+
+  return '' === rel || ('..' !== rel && !rel.startsWith('../') && !path.isAbsolute(rel));
+};
+
+/** Whether every path sits under root, compared after realpath. */
+export const allUnder = (paths: readonly string[], root: string | null): boolean => {
+  if (null === root || 0 === paths.length) {return false}
+  const base = real(root);
+
+  return paths.every(p => isRelativeTo(real(p), base));
+};
+
+/**
+ * Refuse a `git commit` while the staged content holds conflict markers. Git
+ * decides what a marker is, through `git diff --cached --check`. Any git error
+ * fails open: the call then answers to the gates alone.
+ */
+export const commitMarkerRefusal = (call: ToolCall): string | null => {
+  if (null === call.command || !COMMIT.test(call.command)) {return null}
+  const files = stagedMarkerFiles(call.shellCwd);
+
+  if (0 === files.length) {return null}
+
+  return `Refused: conflict markers are staged in ${ files.join(', ')}`;
+};
+
+const stagedMarkerFiles = (cwd: string): string[] => {
+  const result = spawnSync('git', [ 'diff', '--cached', '--check' ], {
+    cwd,
+    encoding: 'utf8',
+    timeout: SCAN_TIMEOUT_MS,
+  });
+
+  if (undefined !== result.error) {return []}
+  const files: string[] = [];
+
+  for (const line of (result.stdout ?? '').split('\n')) {
+    const match = MARKER_LINE.exec(line);
+    const file = match?.groups?.file;
+
+    if (undefined !== file && !files.includes(file)) {files.push(file)}
+  }
+
+  return files;
+};
+
+interface SplitShell {
+  readonly parts: string[] | null;
+  readonly reasons: string[];
+}
+
+/**
+ * Cut a command at `|`, `||`, `&&`, `;` and newlines. Returns the parts and the
+ * reasons the text is not a plain list of commands (a redirect to a file, an
+ * expansion, a subshell, background `&`). Parts are null when a quote never
+ * closes.
+ */
+export const splitShell = (command: string): SplitShell => {
+  const parts: string[] = [];
+  const reasons: string[] = [];
+  const current: string[] = [];
+  let i = 0;
+  const n = command.length;
+  let wordStart = true;
+  while (i < n) {
+    const char = command[i] as string;
+
+    if ('\'' === char || '"' === char) {
+      const j = scanQuoted(command, i, current, reasons);
+
+      if (0 > j) {return { parts: null, reasons }}
+      i = j;
+      wordStart = false;
+      continue;
+    }
+
+    if ('\\' === char) {
+      current.push(command.slice(i, i + 2));
+      i += 2;
+      wordStart = false;
+      continue;
+    }
+
+    if ('\n;|&<>'.includes(char)) {
+      const j = scanOperator(command, i, parts, current, reasons);
+
+      if (null === j) {
+        // A lone `&` only backgrounds the command: it stays in the part.
+        current.push(char);
+        wordStart = false;
+        i += 1;
+      } else {
+        wordStart = true;
+        i = j;
+      }
+      continue;
+    }
+    const [ next, nextWordStart ] = scanWord(command, i, current, reasons, wordStart);
+    i = next;
+    wordStart = nextWordStart;
+  }
+  parts.push(current.join(''));
+
+  return { parts: parts.filter(part => '' !== part.trim()), reasons };
+};
+
+/** Index just past the quoted span at `i`, or -1 when it never closes. */
+const scanQuoted = (command: string, i: number, current: string[], reasons: string[]): number => {
+  if ('\'' === command[i]) {
+    const end = command.indexOf('\'', i + 1);
+
+    if (0 > end) {return -1}
+    current.push(command.slice(i, end + 1));
+
+    return end + 1;
+  }
+  const end = doubleQuoteEnd(command, i, reasons);
+
+  if (command.length <= end) {return -1}
+  current.push(command.slice(i, end + 1));
+
+  return end + 1;
+};
+
+/** Index of the closing double quote at `i`, or past the end if none closes. */
+const doubleQuoteEnd = (command: string, i: number, reasons: string[]): number => {
+  let j = i + 1;
+  const n = command.length;
+  while (j < n && '"' !== command[j]) {
+    if ('\\' === command[j]) {
+      j += 2;
+      continue;
+    }
+
+    if ('$' === command[j] || '`' === command[j]) {reasons.push('expansion')}
+    j += 1;
+  }
+
+  return j;
+};
+
+/**
+ * Cut or expand the separator, background or redirect at `i`. Returns the next
+ * index, or null for a lone `&`, which stays in the current part.
+ */
+const scanOperator = (
+  command: string,
+  i: number,
+  parts: string[],
+  current: string[],
+  reasons: string[],
+): number | null => {
+  const char = command[i] as string;
+  const nxt = command.slice(i + 1, i + 2);
+
+  if ('\n;|'.includes(char) || ('&' === char && '&' === nxt)) {
+    parts.push(current.join(''));
+    current.length = 0;
+    const two = [ '||', '&&', '|&' ].includes(command.slice(i, i + 2));
+
+    return i + (two ? 2 : 1);
+  }
+
+  if ('&' === char) {
+    if ('>' === nxt) {return redirect(command, i, current, reasons)}
+    reasons.push('background');
+
+    return null;
+  }
+
+  if ('(' === nxt) {reasons.push('process substitution')}
+
+  return redirect(command, i, current, reasons);
+};
+
+/**
+ * Scan one character at `i` that is no quote, escape or operator. A `#` at a
+ * word start comments out the rest of the line; `{}` is find's placeholder, a
+ * plain word to bash.
+ */
+const scanWord = (
+  command: string,
+  i: number,
+  current: string[],
+  reasons: string[],
+  wordStart: boolean,
+): [number, boolean] => {
+  const char = command[i] as string;
+
+  if ('#' === char && wordStart) {
+    const newline = command.indexOf('\n', i);
+
+    return [ 0 > newline ? command.length : newline, wordStart ];
+  }
+
+  if ('{}' === command.slice(i, i + 2)) {
+    current.push('{}');
+
+    return [ i + 2, false ];
+  }
+  const reason = wordReason(char);
+
+  if (null !== reason) {reasons.push(reason)}
+  current.push(char);
+
+  return [ i + 1, ' ' === char || '\t' === char ];
+};
+
+/** Why the character fails the plain-word grammar, if it does. */
+const wordReason = (char: string): string | null => {
+  if ('$' === char || '`' === char) {return 'expansion'}
+
+  if ('(' === char || ')' === char) {return 'subshell'}
+
+  if ('{' === char || '}' === char) {return 'brace'}
+
+  return null;
+};
+
+/** Read one redirect at `i`; record a reason unless it reaches no file. */
+const redirect = (command: string, i: number, current: string[], reasons: string[]): number => {
+  const n = command.length;
+  let j = i;
+  while (j < n && '<>&|'.includes(command[j] as string)) {j += 1}
+  const operator = command.slice(i, j);
+
+  if (operator.startsWith('<<')) {
+    reasons.push('here-document');
+
+    return j;
+  }
+  while (j < n && (' ' === command[j] || '\t' === command[j])) {j += 1}
+  let k = j;
+  while (k < n && !' \t\n;|&<>()'.includes(command[k] as string)) {k += 1}
+  const target = command.slice(j, k).replace(/^["']+|["']+$/g, '');
+  const duplicates =
+    ('>&' === operator || '<&' === operator) && (/^[0-9]+$/.test(target) || '-' === target);
+
+  if (!duplicates && DISCARD_TARGET !== target) {reasons.push('redirection')}
+  // A trailing descriptor number (the 2 of `2>`) is part of the redirect.
+  while (0 < current.length && /^[0-9]+$/.test(current[current.length - 1] as string)) {current.pop()}
+  current.push(' ');
+
+  return k;
+};
+
+const partReason = (tokens: readonly string[]): string | null => {
+  const first = tokens[0] as string;
+
+  if (ASSIGNMENT.test(first)) {return 'environment assignment'}
+
+  if (COMPOUND_WORDS.has(first)) {return 'compound statement'}
+
+  for (const token of tokens) {
+    // Zsh reads these words as expansions that bash treats as literals.
+    if (token.startsWith('=') || token.includes('==') || token.includes('***')) {return 'zsh expansion'}
+
+    if (token.startsWith('~') && '~' !== token && !token.startsWith('~/')) {return 'named directory'}
+  }
+
+  return null;
+};
+
+/** Track where a `cd` can land; true when the gate cannot follow it. */
+const followCd = (tokens: readonly string[], possibleCwds: Set<string>): boolean => {
+  const first = tokens[0] as string;
+
+  if ('popd' === first) {return 1 !== tokens.length}
+
+  if (!CD_COMMANDS.has(first)) {return false}
+
+  if ('pushd' === first && 1 === tokens.length) {return false}
+
+  if (2 !== tokens.length || (tokens[1] as string).startsWith('-')) {return true}
+
+  for (const candidate of [ ...possibleCwds ]) {possibleCwds.add(resolve(tokens[1] as string, candidate))}
+
+  return false;
+};
+
+const sameRepository = (possibleCwds: ReadonlySet<string>, cwd: string): boolean => {
+  // A repository config can make git run programs. Git outside the session's
+  // repository counts as a write.
+  const session = gitRepositoryIdentity(cwd);
+
+  for (const candidate of possibleCwds) {
+    if (gitRepositoryIdentity(candidate) !== session) {return false}
+  }
+
+  return true;
+};
+
+/**
+ * Split like Python's posix `shlex.split`: whitespace-separated tokens, single
+ * and double quotes removed, backslash escaping outside single quotes. Throws
+ * on a quote that never closes.
+ */
+const shlexSplit = (s: string): string[] => {
+  const tokens: string[] = [];
+  let current = '';
+  let has = false;
+  let i = 0;
+  const n = s.length;
+  while (i < n) {
+    const c = s[i] as string;
+
+    if (' ' === c || '\t' === c || '\n' === c || '\r' === c) {
+      if (has) {
+        tokens.push(current);
+        current = '';
+        has = false;
+      }
+      i += 1;
+      continue;
+    }
+
+    if ('\'' === c) {
+      const end = s.indexOf('\'', i + 1);
+
+      if (0 > end) {throw new Error('No closing quotation')}
+      current += s.slice(i + 1, end);
+      i = end + 1;
+      has = true;
+      continue;
+    }
+
+    if ('"' === c) {
+      let j = i + 1;
+      let closed = false;
+      while (j < n) {
+        const d = s[j] as string;
+
+        if ('\\' === d && j + 1 < n && [ '"', '`', '$', '\\', '\n' ].includes(s[j + 1] as string)) {
+          current += s[j + 1];
+          j += 2;
+          continue;
+        }
+
+        if ('"' === d) {
+          closed = true;
+          break;
+        }
+        current += d;
+        j += 1;
+      }
+
+      if (!closed) {throw new Error('No closing quotation')}
+      i = j + 1;
+      has = true;
+      continue;
+    }
+
+    if ('\\' === c) {
+      if (i + 1 < n) {
+        current += s[i + 1];
+        i += 2;
+      } else {
+        current += c;
+        i += 1;
+      }
+      has = true;
+      continue;
+    }
+    current += c;
+    i += 1;
+    has = true;
+  }
+
+  if (has) {tokens.push(current)}
+
+  return tokens;
+};

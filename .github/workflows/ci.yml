@@ -1,0 +1,149 @@
+name: ci
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
+
+  denylist:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Run denylist scan
+        env:
+          MISTTY_DENYLIST: ${{ secrets.MISTTY_DENYLIST }}
+          MISTTY_DENYLIST_FILE: ${{ runner.temp }}/mistty-denylist.txt
+          MISTTY_DENYLIST_STRICT: "1"
+        run: |
+          if [ -z "$(printf '%s' "$MISTTY_DENYLIST" | tr -d '[:space:]')" ]; then
+            echo "denylist: secret MISTTY_DENYLIST is empty or missing, failing closed"
+            exit 1
+          fi
+          printf '%s\n' "$MISTTY_DENYLIST" > "$MISTTY_DENYLIST_FILE"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            rev_range="origin/${{ github.base_ref }}...HEAD"
+          else
+            before="${{ github.event.before }}"
+            after="${{ github.event.after }}"
+            if [ "$before" = "0000000000000000000000000000000000000000" ]; then
+              rev_range="$after"
+            else
+              rev_range="$before..$after"
+            fi
+          fi
+          python3 scripts/leak_guard.py range "$rev_range"
+
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python scripts/build.py
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: installer/package-lock.json
+      - run: npm ci
+        working-directory: installer
+      - run: npm test
+        working-directory: installer
+
+  python-plugin-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python scripts/build.py
+      - name: Run every Python plugin test suite
+        run: |
+          status=0
+          for tests_dir in plugins/python/*/tests; do
+            name=$(basename "$(dirname "$tests_dir")")
+            echo "== $name =="
+            if ! python3 -m unittest discover -s "$tests_dir"; then
+              status=1
+            fi
+          done
+          exit "$status"
+
+  node-plugin-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python scripts/build.py
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+      - name: Run every JavaScript plugin test suite
+        run: |
+          status=0
+          for plugin_dir in plugins/javascript/*/; do
+            name=$(basename "$plugin_dir")
+            if [ -d "$plugin_dir/tests" ]; then
+              echo "== $name =="
+              if ! (cd "$plugin_dir" && node --test); then
+                status=1
+              fi
+            fi
+          done
+          exit "$status"

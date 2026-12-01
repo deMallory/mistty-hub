@@ -1,0 +1,152 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><title>amber collection · draft</title>
+<meta name="description" content="Draft: the amber collection theme proposed in tokens.json collections.amber, demonstrated on the paper/pit canvas with a Bayer plate.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fragment+Mono&family=Jacquard+24&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--ground); color: var(--ink); font-family: "Fragment Mono", ui-monospace, Menlo, monospace; font-size: 17px; line-height: 28px; }
+.page { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+.name { font-family: "Jacquard 24", serif; font-size: 56px; line-height: 64px; margin: 0; }
+.updated { color: var(--secondary); font-size: 13px; margin-top: 10px; }
+h2 { font-size: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; color: var(--secondary); margin: 40px 0 12px; }
+p { max-width: 68ch; }
+code { background: var(--surface); padding: 0 3px; }
+.frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.frame { border: 1.5px solid var(--ink); padding: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.frame[data-collection="amber"] { --ground: var(--ground); }
+.fname { font-family: "Jacquard 24", serif; font-size: 26px; line-height: 30px; }
+.ramp { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 2px; }
+.sw { height: 44px; border: 1px solid var(--ink); position: relative; }
+.sw i { position: absolute; top: 100%; left: 0; font-style: normal; font-size: 10px; line-height: 12px; color: var(--secondary); white-space: nowrap; }
+.rampwrap { padding-bottom: 16px; }
+.poster { background: var(--surface); border: 1.5px solid var(--ink); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.poster .t { font-family: "Jacquard 24", serif; font-size: 30px; line-height: 34px; color: var(--ink); }
+.poster .m { color: var(--you); font-size: 13px; }
+.poster .s { color: var(--secondary); font-size: 13px; line-height: 18px; }
+.poster .sel { background: var(--selection); color: var(--ink); padding: 0 3px; align-self: flex-start; font-size: 13px; }
+.plate { image-rendering: pixelated; border: 1.5px solid var(--ink); }
+.tbl { display: grid; grid-template-columns: 16ch 14ch minmax(0,1fr); column-gap: 16px; max-width: 90ch; font-size: 14px; line-height: 22px; }
+.tbl > div { display: contents; }
+.tbl span { padding: 5px 0; border-top: 1px solid var(--secondary); }
+.tbl .h span { border-top: 0; color: var(--secondary); font-size: 13px; }
+.foot { margin-top: 48px; padding-top: 8px; border-top: 1px solid var(--ink); font-size: 13px; line-height: 20px; color: var(--secondary); display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 900px) { .frames { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<div class="page">
+  <h1 class="name">amber collection</h1>
+  <div class="updated">Status: draft · 2026-11-07 · proposed theme in docs/design/tokens.json (collections.amber)</div>
+
+  <h2>Why</h2>
+  <p>The amber ramp below was extracted from the 31 images of the Stills board "Weekend Inspiration: Amber" (median-cut over the composite). It is proposed as a collection theme: same role blocks as the docs paper/pit frames (ground, ink, you, secondary, surface, selection), all text pairs checked at WCAG AA, plus the ramp itself as ordered steps.</p>
+
+  <h2>amber &amp; amber-dark</h2>
+  <div class="frames">
+    <div class="frame" data-collection="amber">
+      <div class="fname">amber (paper roles)</div>
+      <div class="rampwrap"><div class="ramp" data-ramp></div></div>
+      <div class="poster">
+        <div class="m">specimen 07 · you</div>
+        <div class="t">amber on ground</div>
+        <div class="s">secondary text on surface, ink headline, selection as highlight.</div>
+        <div class="sel">selection</div>
+      </div>
+      <canvas class="plate" width="8" height="8" data-plate></canvas>
+    </div>
+    <div class="frame" data-collection="amber-dark">
+      <div class="fname">amber-dark (pit roles)</div>
+      <div class="rampwrap"><div class="ramp" data-ramp></div></div>
+      <div class="poster">
+        <div class="m">specimen 07 · you</div>
+        <div class="t">amber on ground</div>
+        <div class="s">secondary text on surface, ink headline, selection as highlight.</div>
+        <div class="sel">selection</div>
+      </div>
+      <canvas class="plate" width="8" height="8" data-plate></canvas>
+    </div>
+  </div>
+
+  <h2>Roles and contrast</h2>
+  <div class="tbl">
+    <div class="h"><span>pair</span><span>ratio</span><span>bar (AA 4.5:1)</span></div>
+    <div data-row="amber ink-on-ground"><span>amber ink/ground</span><span data-ratio></span><span data-bar></span></div>
+    <div data-row="amber you-on-ground"><span>amber you/ground</span><span data-ratio></span><span data-bar></span></div>
+    <div data-row="amber secondary-on-ground"><span>amber secondary/ground</span><span data-ratio></span><span data-bar></span></div>
+    <div data-row="amber ink-on-selection"><span>amber ink/selection</span><span data-ratio></span><span data-bar></span></div>
+    <div data-row="amber-dark ink-on-ground"><span>amber-dark ink/ground</span><span data-ratio></span><span data-bar></span></div>
+    <div data-row="amber-dark you-on-ground"><span>amber-dark you/ground</span><span data-ratio></span><span data-bar></span></div>
+    <div data-row="amber-dark secondary-on-ground"><span>amber-dark secondary/ground</span><span data-ratio></span><span data-bar></span></div>
+    <div data-row="amber-dark ink-on-selection"><span>amber-dark ink/selection</span><span data-ratio></span><span data-bar></span></div>
+  </div>
+
+  <footer class="foot">
+    <p>Sources: Stills board "Weekend Inspiration: Amber" (https://www.stills.com/boards/weekend-inspiration-amber/hEcBsMJx/share), palette extracted 2026-11-07 from all 31 board images; tokens in <code>docs/design/tokens.json</code> (collections.amber) via <code>tokens.css</code>; Bayer map per <code>docs/design/tokens.json</code> bayer levels and CONVENTIONS.md C2; Codrops 2026-11-01 and 2026-11-03 (Paper shaders/Theme tokens). Convention: docs/design/CONVENTIONS.md (draft per H2, not linked from any index).</p>
+  </footer>
+</div>
+
+<script>
+// Fixed 8x8 Bayer map, anchored to the canvas origin (CONVENTIONS.md C2).
+const BAYER = [
+  [0,32,8,40,2,34,10,42],
+  [48,16,56,24,50,18,58,26],
+  [12,44,4,36,14,46,6,38],
+  [60,28,52,20,62,30,54,22],
+  [3,35,11,43,1,33,9,41],
+  [51,19,59,27,49,17,57,25],
+  [15,47,7,39,13,45,5,37],
+  [63,31,55,23,61,29,53,21],
+];
+const K = 12; // integer logical pixel
+function rampVars(el) {
+  const cs = getComputedStyle(el);
+  const out = [];
+  for (let i = 0; i < 11; i++) out.push(cs.getPropertyValue(`--amber-${i}`).trim());
+  return out;
+}
+function lum(hex) {
+  const h = hex.replace('#','');
+  const c = [0,2,4].map(i => parseInt(h.slice(i, i+2), 16) / 255)
+    .map(c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function ratio(a, b) {
+  const la = lum(a), lb = lum(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+document.querySelectorAll('.frame').forEach(frame => {
+  const ramp = rampVars(frame);
+  const rampEl = frame.querySelector('[data-ramp]');
+  ramp.forEach(hex => {
+    const sw = document.createElement('div');
+    sw.className = 'sw';
+    sw.style.background = hex;
+    const label = document.createElement('i');
+    label.textContent = hex;
+    sw.appendChild(label);
+    rampEl.appendChild(sw);
+  });
+  const cv = frame.querySelector('[data-plate]');
+  cv.style.width = 8 * K + 'px';
+  cv.style.height = 8 * K + 'px';
+  const ctx = cv.getContext('2d');
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const idx = Math.round(BAYER[y][x] / 63 * 10);
+    ctx.fillStyle = ramp[idx];
+    ctx.fillRect(x * K, y * K, K, K);
+  }
+});
+document.querySelectorAll('[data-row]').forEach(row => {
+  const [name, pair] = row.dataset.row.split(' ');
+  const cs = getComputedStyle(document.querySelector(`[data-collection="${name}"]`));
+  const [fg, bg] = pair.split('-on-');
+  const r = ratio(cs.getPropertyValue(fg).trim(), cs.getPropertyValue(bg).trim());
+  row.querySelector('[data-ratio]').textContent = r.toFixed(2) + ':1';
+  const bar = row.querySelector('[data-bar]');
+  bar.textContent = '█'.repeat(Math.max(1, Math.round(r / 2))) + ` ${r >= 4.5 ? 'AA ok' : 'FAIL'}`;
+});
+</script>
+</body>
+</html>

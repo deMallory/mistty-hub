@@ -1,0 +1,23 @@
+{
+  "state": null,
+  "session_folder": true,
+  "input": [
+    { "id": 1, "method": "ping" },
+    { "id": 2, "method": "bogus" }
+  ],
+  "expect": {
+    "exit_code": 0,
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {}
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "error": { "code": -32601, "message": "Unknown method bogus" }
+      }
+    ]
+  }
+}

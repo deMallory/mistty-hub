@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:23e8f230daa8390ef307b23b510021acce6608e10c47427fa607836d3f301071",
+  "claims": [
+    {
+      "id": "claim_cba2a932ce854f4a837d9dedf97430d1",
+      "statement": "Plugins live under plugins/python/<name>/ and javascript twins under plugins/javascript/<name>/.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L9-L16",
+          "version": "repo-lines-v1:sha256:5b5987ee6a10f71c3dc99777c5bbc6fbee15a982bcd91a52687f222d42f02521:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTIyZmRkOTllZjkyNjY5NWQ3MzM4MTNkYWIxMDM5ZWQxOGJkYmQwZDY5NjBjYjM3ODg3Y2IzMDY4YWQ0MWExNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTI1ZWZlZTE1MTQyODYwMGUxMDlmYWFiYzdmYTI0NGJhMGY2NjMxYjYyYWE1OGI1NWNiZTRiODg1YTdkMjAyMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDcwMTI5OWEyZmZkMGMwYzE0OWE4Y2E1ODcwNGM3OWQxZTk3ZmVkNzdlZmE0YmZiODAyZWZlMWZjMGYwMWE5MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWM4OTdiMmYzZDdmNDFmYzE3ODMzYzVmODNjZDAxOWI1MzBjMzI5OTI1ZmZhNmEyOTk0NWI0Njg5ZjhhYzNmNiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3eb7f42364344ccfa97d727a449acf73",
+      "statement": "Every python plugin folder ships an EXAMPLES.md worked example: setup, a transcript excerpt from a real run or the plugin's fixtures, and why the plugin works that way.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L14-L14",
+          "version": "repo-lines-v1:sha256:e7a2ce88f559c70a92492d3d228ea239e49f097a5a56c5ef088348836c475890:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTdhMmNlODhmNTU5YzcwYTkyNDkyZDNkMjI4ZWEyMzllNDlmMDk3YTVhNTZjNWVmMDg4MzQ4ODM2YzQ3NTg5MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTdhMmNlODhmNTU5YzcwYTkyNDkyZDNkMjI4ZWEyMzllNDlmMDk3YTVhNTZjNWVmMDg4MzQ4ODM2YzQ3NTg5MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTMyMDQ5NWU2ZGJiOTRlMTQwYWJhZmQ1ZGRhNWZiZmZjM2YzYjdmYzUwMTBjMGVhN2Q3Y2NkN2QzOWU2MGQyNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmI5ZWQ3YjdlZjhjMDUxNTk5ZDRiZWVmMzcwZTQ3NjNjODAwYWQzYWE4MjAzMzUwNjY5NzJmYmYwMGFiMWZlNSJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-style/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:40625b86973c8a54c1ea888597e6859fd0d6c1a9ab948764f5018f8209ee6b26"
+        }
+      ]
+    },
+    {
+      "id": "claim_556bdb8e44274ad08de0deaf12e4dfb3",
+      "statement": "mistty-hub is a deliberate exception to the one-feature rule: its two user-invocable skills front the other plugins, reading their state and installing only through scripts/install.py.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-hub/README.md",
+          "version": "repo-file-v1:sha256:3d93ae13263a62281e9dbad7dd3dfcdf0c1cf32a2c8f908e95dbc3cd1384fcc0"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-hub/skills/hub/SKILL.md#L24-L26",
+          "version": "repo-lines-v1:sha256:f8aadad3fd551a96ab3412d71995344613c5b5d0db8bf7f8dad0c37505ef90ca:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Q2YjZlMGNhYWM2YjU5M2FlYzk1YThmMzRlNDVhMmFmZGNmNmZhZjcyNTA5ZWMyNWIwOWY0MmVmMTI4MTUzNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTk2NGVhYmI5NGNkZDE2MTkxZjI5NWM4NTk1YzFhNjNiODE5ZWViMjliMTQ5MDllY2Y1YTg0OTY5ZTBjMjk2ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmJjYThjYjRjZmZiNjJkODYyNGYwZjE5NWVkNTdhMmM0OGRmN2RjNTJhMWNhMjEyMjhmYmY4Mjk2MmI1M2MxYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTMwNjFlYWMzZjcyMjU2NWNjNTNiMmUzN2IyOGViNGY2MzUwNGQ0YTg3ZDExMGFhYjBjYmZmZmY2OTlkM2Q4NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c74ae462aa47411c9acf9c983aea02eb",
+      "statement": "The README plugin table now lists exactly the twelve plugins that exist under plugins/python/, with no planned placeholders",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:73c43e43ea2acf80d78c1a31f8da3b29959783d0a08f1ccb23005192c3875ce6"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-28T18:36:13.449Z"
+  }
+}

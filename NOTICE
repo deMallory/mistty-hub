@@ -1,0 +1,22 @@
+MISTTy hub
+Copyright 2026 deMallory
+
+This product is a set of plugins for Mistral Vibe
+(https://github.com/mistralai/mistral-vibe), Copyright Mistral AI,
+licensed under the Apache License, Version 2.0.
+
+The plugin manifests follow the Agent Plugins 1.0 format and the
+ai.mistral.vibe extension defined by Mistral Vibe. The features these
+plugins port were first built in MISTTy, a fork of Mistral Vibe.
+
+Some files are derived from Mistral Vibe source and were changed for
+this hub: shared/python/shell_policy.py (from Vibe's shell command policy) and
+the write-design-doc, write-adr, write-tests and python-style skills in
+plugins/python/mistty-skills (from Vibe's repository skills). Each names its
+origin in its header.
+
+The openwiki plugin vendors skills/openwiki/SKILL.md from
+langchain-ai/openwiki v0.9.0 (https://github.com/langchain-ai/openwiki),
+licensed under the MIT License.
+
+This hub is an unofficial community project: not affiliated with or endorsed by Mistral AI. The Mistral name, trademarks and logos are the property of Mistral AI (https://mistral.ai/brand/).

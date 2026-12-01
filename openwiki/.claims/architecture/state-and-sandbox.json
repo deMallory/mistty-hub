@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:f13f6472f5ef8cdc38e16133937bb20de3e0d8f6fd4b52271c23dbb99dfdbf2f",
+  "claims": [
+    {
+      "id": "claim_42d515d5eddd4fc898363827192de8f6",
+      "statement": "State that outlives a session goes in ~/.vibe/mistty-hub/<plugin>/ because Vibe's plugin data folder is per session and per subagent.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L29-L29",
+          "version": "repo-lines-v1:sha256:4cba105d3dc48d63294485c637f61884fa17cb9937253fa0918215e524ced841:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGNiYTEwNWQzZGM0OGQ2MzI5NDQ4NWM2MzdmNjE4ODRmYTE3Y2I5OTM3MjUzZmEwOTE4MjE1ZTUyNGNlZDg0MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGNiYTEwNWQzZGM0OGQ2MzI5NDQ4NWM2MzdmNjE4ODRmYTE3Y2I5OTM3MjUzZmEwOTE4MjE1ZTUyNGNlZDg0MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmFhMTMxNDFjMmY2OTU0OGJjYTdiYWNhODRkNGJkMDhlZDY4ZGI0MDk1MjVlYzIyZmJhZDA4ZDkyNGZiMjI2MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmIyNTY4OGFjOWU5ZmU0YWViZDI0ZWJiZGE1NTUyOTQxZTEwYmQ4NTI4NGUwNGEyYmNjNzU4MWExYTI5M2MzNCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_92ae53d50a4441d7acca602a967fc42f",
+      "statement": "The sandbox reads $VIBE_HOME/mistty-hub/sandbox/config.toml and supports enabled, network, and writable_paths.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-sandbox/hooks/sandbox.py#L10-L10",
+          "version": "repo-lines-v1:sha256:43720ea760fac2c615d2fa757643d6a2dca7fdbd45ccff8d1b13abfd216954a2:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM3MjBlYTc2MGZhYzJjNjE1ZDJmYTc1NzY0M2Q2YTJkY2E3ZmRiZDQ1Y2NmZjhkMWIxM2FiZmQyMTY5NTRhMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM3MjBlYTc2MGZhYzJjNjE1ZDJmYTc1NzY0M2Q2YTJkY2E3ZmRiZDQ1Y2NmZjhkMWIxM2FiZmQyMTY5NTRhMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzI0NjhjMDFlMDZlMDVlOTY1Y2FjN2UxN2VlODZiNmFjZmEyMmJhODI3NTVjYjU0YTI0MjE2OWEzMWYzNGNhYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWFhZjc2MzdjYjZlN2U1ZGI4NWQ2MzQyNzQ2MDE0ZGYwNDFjY2Q1NThhOTIwYjI5ZWI2YWM3MTlkN2JhZjVjMiJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-sandbox/hooks/sandbox.py#L90-L120",
+          "version": "repo-lines-v1:sha256:3042e23efeb6780379ad47c1af85ed24639c9d81168ba3656f56e61238385014:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2MjA2OTNkZGZiYWFmMzkzMTMwZTdmN2ZmNDdiNjM0ZDRhNTU4OTA5Y2EwM2VlN2Q0OGQ1MjQ1OTI0Y2VjNTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0YTZkY2IwNGZiYzQzZDNmNzU4MmI2ZWMzOWJhODllZmRlZDU1ODYyYWUyODQ1MDc5NDNmYzFiY2EzZjQ1MTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEzOWFkODc1ODhmOWI0OWI4NDgxMTYyNThjY2U0ZDg2OWMwYWU2NDAyMGQyOTIzZjRmMDc3ZjEyZmJmYTY2NWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUwNjI2ZWRkYzBmODdkMmRhOGVkNTdhMjc4ZjEwYmViYTA4MDYwZWVkYmZjZTI2YzA2ZWNlNGYyOWZjODFiOWMifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-25T19:19:40.793Z"
+  }
+}

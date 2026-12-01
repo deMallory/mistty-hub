@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7f1713a2b55479ada620105088f35a849e3700f515a55606d401208d6efed699",
+  "claims": [
+    {
+      "id": "claim_cb3224a160d04714a379248f849e0eed",
+      "statement": "The README documents install via ./install.sh and scripts/install.py, and the Node installer in installer/ (npx mistty-hub once published)",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:73c43e43ea2acf80d78c1a31f8da3b29959783d0a08f1ccb23005192c3875ce6"
+        },
+        {
+          "resource": "repo://install.sh",
+          "version": "repo-file-v1:sha256:7c8335c608f4947a86b3bfc83bbb7d7c6bc9a3734bd50b560a7dfa5dc3001b99"
+        },
+        {
+          "resource": "repo://installer/README.md",
+          "version": "repo-file-v1:sha256:00f76d6805ddefb1e5e2827f29748a54857919bf60713623f388f4921251fad3"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-28T18:36:13.449Z"
+  }
+}

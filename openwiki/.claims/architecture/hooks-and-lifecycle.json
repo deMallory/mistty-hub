@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:fa7e91aa7cbc04ee9ea56cffc825beb476b4132e3fafe0dfec3ff4b979ec99e2",
+  "claims": [
+    {
+      "id": "claim_050ba18271e348289e5b4336ae450a91",
+      "statement": "Hook scripts are stdlib Python 3.12 only, read the project folder from cwd in the hook input, and a must-hold rule belongs in pre_tool.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L25-L28",
+          "version": "repo-lines-v1:sha256:045613546e70bdd2e630c71b5a1cccd75c9aa68e0e5760b6f56fbe708536497c:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWVkMDI2MDYxY2ZlOGI4NGVkZjgwZTQ1Zjg5ODE0MmViNWNjODc0YTYzZjI0OTdjNDk3ZTJmOGJmOWIxODA2MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjRiZWRiYmUzOTQzZmUxNmNlYzg1MWIyYjhiYTdmNTVjMjIxNzIzZmI4YTFhYjcxMjhiNTMwODUxZmJkOWJhMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjU0MWFjYWRjN2VlMjQ0YTFiZThjMzk4YTYyZWVmZGY2MjdlZDY1ZDAzZDZiZjYyMDNhYzFjYmE5NWY0NDkwMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzM2NGFkMzQ5NGI1ZjQ4NTRhODg4NmNiOTY1YjVmMjE5YWRiZGYzODY5ZWJhNjlkMGZkYTllZjdlMjQwOTBjZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e48ad0472ba44dd6b4bbf04dda246253",
+      "statement": "Vibe binds plugin hooks when a session starts, so installs require a new session.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L37-L37",
+          "version": "repo-lines-v1:sha256:d3298e1d4be59c0e655dbd4758daeab5e7e698e459ae33b6129ea69b98fec500:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDMyOThlMWQ0YmU1OWMwZTY1NWRiZDQ3NThkYWVhYjVlN2U2OThlNDU5YWUzM2I2MTI5ZWE2OWI5OGZlYzUwMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDMyOThlMWQ0YmU1OWMwZTY1NWRiZDQ3NThkYWVhYjVlN2U2OThlNDU5YWUzM2I2MTI5ZWE2OWI5OGZlYzUwMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjdhNzdmZWE1MmI5YzRiZTM2MmU4MjY0OGMyZGQ0OTJlMWU1MGEwMGM4N2Y4NjUzZTZkNjA4ZWJmYWVlODUyNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2VlYTM3NGY3Y2Q0YmRhNjExMzE1MjY4YzUzZWE3YzQzNGZkYzlmMDRkYmI0ODA4ZDAxYWU0MzAwM2ZhYTk2OSJ9"
+        },
+        {
+          "resource": "repo://scripts/install.py#L136-L136",
+          "version": "repo-lines-v1:sha256:9bd686b5c51c713c096ebc337df96ddc33dedd811286a7c1ab09872aa70de877:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWJkNjg2YjVjNTFjNzEzYzA5NmViYzMzN2RmOTZkZGMzM2RlZGQ4MTEyODZhN2MxYWIwOTg3MmFhNzBkZTg3NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWJkNjg2YjVjNTFjNzEzYzA5NmViYzMzN2RmOTZkZGMzM2RlZGQ4MTEyODZhN2MxYWIwOTg3MmFhNzBkZTg3NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjk3MjI5MWEzMzNjNDYyZDE0ODk5YTJiYzU5ZjBmNGQ1ZGE3MzJiY2E1YjZmMmFlYzJhZDU2NDk4Njk2OTY1MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDU3MjJiOGM0ZjI4MzFhMDhhNmZmMTY4ZDE2NTExNGI2ZmRiYWNmOTg0MjE1MzY2Mjc3NjkzYmRjYjNiZDAyMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_0af20ef129964305aa0c5702ae4dd1cf",
+      "statement": "The hub maps pre_tool to out-of-band approval, pre_agent to context injection, and post_agent to end-of-turn checks with at most 3 retries.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L43-L50",
+          "version": "repo-lines-v1:sha256:6e822a0432786d17cb4bf7f62710513413da4ecbd9810215da02541e843bf43e:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmRmNDRkNDExZTU4NjQ5NDI0OWE1NzdjNDc3MzhkODkzZDc5NWQ2YmI4OWQxNzJkNjU3NGRiN2NlMjJiNjY4MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzEyMzgwMTM5OTA2YzEwOWI4ZDBjYmU5YThjOTZiNzc2YTc2Yjg2MzBkNTgzOWQ4YmE5NzI4ZTc3NDU0MWM2NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTQ1MzI0YTFmNWU0NGYzYjUwM2NjMWNlM2EzM2M1NGNlODUxYWUyYzU5OTU1YzJkMzAwMDkyOTRlM2ZlNDgzZCJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-25T19:19:40.793Z"
+  }
+}

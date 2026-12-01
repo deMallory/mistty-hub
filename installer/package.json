@@ -1,0 +1,44 @@
+{
+  "name": "mistty-hub",
+  "version": "0.1.0",
+  "description": "The npx-style installer for the mistty-hub plugins: add any plugin from a hub checkout into your agent's home.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/deMallory/mistty-hub",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deMallory/mistty-hub.git",
+    "directory": "installer"
+  },
+  "keywords": [
+    "vibe",
+    "mistral",
+    "plugin",
+    "installer",
+    "tui",
+    "cli"
+  ],
+  "type": "module",
+  "bin": {
+    "mistty-hub": "dist/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "plugins"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test tests/*.test.ts",
+    "prepack": "node scripts/sync-plugins.mjs",
+    "prepublishOnly": "npm test"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.10",
+    "typescript": "5.9.3"
+  }
+}

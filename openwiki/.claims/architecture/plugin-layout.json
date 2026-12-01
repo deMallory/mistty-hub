@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:457971c0a8047f36d9823196020b5f7af660fa98ab8612eeb9cd8140f58f077b",
+  "claims": [
+    {
+      "id": "claim_a3bd432b08f34d49bc596a677625be0d",
+      "statement": "A javascript plugin must have a python twin folder with the same name, manifest name, and toolNamespace.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L15-L15",
+          "version": "repo-lines-v1:sha256:754fd7564b1be9c8aa5fe0a9e31c212e84c30c87e962ffe4a67d9369b1b19717:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzU0ZmQ3NTY0YjFiZTljOGFhNWZlMGE5ZTMxYzIxMmU4NGMzMGM4N2U5NjJmZmU0YTY3ZDkzNjliMWIxOTcxNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzU0ZmQ3NTY0YjFiZTljOGFhNWZlMGE5ZTMxYzIxMmU4NGMzMGM4N2U5NjJmZmU0YTY3ZDkzNjliMWIxOTcxNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTMyMDQ5NWU2ZGJiOTRlMTQwYWJhZmQ1ZGRhNWZiZmZjM2YzYjdmYzUwMTBjMGVhN2Q3Y2NkN2QzOWU2MGQyNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWM4OTdiMmYzZDdmNDFmYzE3ODMzYzVmODNjZDAxOWI1MzBjMzI5OTI1ZmZhNmEyOTk0NWI0Njg5ZjhhYzNmNiJ9"
+        },
+        {
+          "resource": "repo://scripts/build.py#L210-L236",
+          "version": "repo-lines-v1:sha256:ba2a1b21a0f9bb5247a6cd1b21b612c71a2e3b55075d181d1871e94828d46e0a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4OTQ2MDkzNmZhZTdhYzYwN2Y3MGE2MzE3NDA1OGJhZWY5MzY3NzNmMzNhNzM3NTdhZTYwNGRmZGEwNzUyOTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkyOGE4ZDlkODJmZmM4MmYyZTUyNzBkZTlhMGIxMmE4NTI5ZDNhZTRkZGYxZDNlZjczOWJjZWVhOWJmMGNlOTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFmMTQxMjNlNjEwOGY1OWI4ODlmYjA0MTI0ZGZjNGUyOWYwNGE3ZDVlNjMyNDgwNTA4Yjg0N2UyYTYyZGQwZmIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3ded87ac892646298cc15651601736f1",
+      "statement": "build.py copies each plugin's language tree from shared/<lang>/ into _shared/, but only for plugins with hooks.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/build.py#L126-L138",
+          "version": "repo-lines-v1:sha256:4133e963a91dbd2e68fceb53f00614efbe1df341bb6932eae1158a99a62264cb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0YTNhOTJmNjliZDQ0YzE3ZTc2MzkwNzBmMTM4MTkzMTU5MjdiZmYwNmJhYTViOGI3YmQwZjk1NjFkMmZmZDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiNDY4YWQwYWJkNWRmODYyMGJiOTRiZGZmZTg1ZjQyMTEwZWNkYThhZjc2NGE0ZDVjM2JhMDZiYWE1Zjc3M2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc4YTY5YjQ5MjM1ZjMwODQyOTYyMDdlZTQyNjllMWE5MmMwNjhmOGFjZWQ0ZjIwZmYwODhmMTc3Mjk5NWE2ZDYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0554e8855a7e41578fcefa824bba5af4",
+      "statement": "plugin.json carries the ai.mistral.vibe extension with schemaVersion 1 and toolNamespace derived from the name.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L9-L9",
+          "version": "repo-lines-v1:sha256:522fdd99ef926695d733813dab1039ed18bdbd0d6960cb37887cb3068ad41a17:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTIyZmRkOTllZjkyNjY5NWQ3MzM4MTNkYWIxMDM5ZWQxOGJkYmQwZDY5NjBjYjM3ODg3Y2IzMDY4YWQ0MWExNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTIyZmRkOTllZjkyNjY5NWQ3MzM4MTNkYWIxMDM5ZWQxOGJkYmQwZDY5NjBjYjM3ODg3Y2IzMDY4YWQ0MWExNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDcwMTI5OWEyZmZkMGMwYzE0OWE4Y2E1ODcwNGM3OWQxZTk3ZmVkNzdlZmE0YmZiODAyZWZlMWZjMGYwMWE5MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTQ2NzJhNzZjMjJiM2Y4ZWU4MWYyYTE1MjJkM2Y4NGRjZjQ3NGE0YTQzNjExNGQ0NGM2OWIwNzgzODBiOGM1ZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_12d69caa3ce54cf6a3578ddd44fbcd02",
+      "statement": "A JavaScript twin extracts its modules into types/, constants/, utils/ and lib/ folders, and a folder ships only with a real file in it.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L16-L16",
+          "version": "repo-lines-v1:sha256:a25efee151428600e109faabc7fa244ba0f6631b62aa58b55cbe4b885a7d2021:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTI1ZWZlZTE1MTQyODYwMGUxMDlmYWFiYzdmYTI0NGJhMGY2NjMxYjYyYWE1OGI1NWNiZTRiODg1YTdkMjAyMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTI1ZWZlZTE1MTQyODYwMGUxMDlmYWFiYzdmYTI0NGJhMGY2NjMxYjYyYWE1OGI1NWNiZTRiODg1YTdkMjAyMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzBmYTAwYzM1MTI3MjRlNDZjZjc2M2EyNzQ3ZDdkNDM4OTc0ZWY0YjBiOGM0NWMyOGQ4NGQ4MGRiNjYwMTdiMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWM4OTdiMmYzZDdmNDFmYzE3ODMzYzVmODNjZDAxOWI1MzBjMzI5OTI1ZmZhNmEyOTk0NWI0Njg5ZjhhYzNmNiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_80c67d29173c4d03994df635daea92a7",
+      "statement": "Hook entry files stay at the exact paths their hooks.toml rows name, so refactors move decision modules but never an entry point.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/javascript/mistty-gates/ai.mistral.vibe/hooks.toml",
+          "version": "repo-file-v1:sha256:6af2d065d46f36ba96971ff6896ccaaee49ba7bee54c5480d75b1b0beb3d6544"
+        }
+      ]
+    },
+    {
+      "id": "claim_3f0b249d26494691aa2f24e6f30b54e5",
+      "statement": "Every python plugin folder carries an EXAMPLES.md worked example: setup, a transcript excerpt from a real run or the plugin's fixtures, and why it works this way; the AGENTS.md layout table records the page.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L14-L14",
+          "version": "repo-lines-v1:sha256:e7a2ce88f559c70a92492d3d228ea239e49f097a5a56c5ef088348836c475890:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTdhMmNlODhmNTU5YzcwYTkyNDkyZDNkMjI4ZWEyMzllNDlmMDk3YTVhNTZjNWVmMDg4MzQ4ODM2YzQ3NTg5MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTdhMmNlODhmNTU5YzcwYTkyNDkyZDNkMjI4ZWEyMzllNDlmMDk3YTVhNTZjNWVmMDg4MzQ4ODM2YzQ3NTg5MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTMyMDQ5NWU2ZGJiOTRlMTQwYWJhZmQ1ZGRhNWZiZmZjM2YzYjdmYzUwMTBjMGVhN2Q3Y2NkN2QzOWU2MGQyNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmI5ZWQ3YjdlZjhjMDUxNTk5ZDRiZWVmMzcwZTQ3NjNjODAwYWQzYWE4MjAzMzUwNjY5NzJmYmYwMGFiMWZlNSJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-style/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:40625b86973c8a54c1ea888597e6859fd0d6c1a9ab948764f5018f8209ee6b26"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}

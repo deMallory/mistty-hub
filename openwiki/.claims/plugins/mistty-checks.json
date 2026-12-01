@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:66fbe8338de5797279fc759cc8ad1f94f63eb48019eb05da26bd2a9871668935",
+  "claims": [
+    {
+      "id": "claim_dd8a45908bf44574b4ac52bca9de0390",
+      "statement": "mistty-checks binds four hooks from one python entry: turn-reset on pre_agent, turn-record on post_tool, turn-check on post_agent, and check-edit on post_tool, each matched to the tools or turns it cares about.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-checks/ai.mistral.vibe/hooks.toml",
+          "version": "repo-file-v1:sha256:5b6574b5f920600a621e21ac60c457821691b6ff45c8b71c7cd12ab7dc72ccea"
+        }
+      ]
+    },
+    {
+      "id": "claim_46d506fdec29448e8a8c35681fd9d1b5",
+      "statement": "A turn is sent back when its final answer claims tests pass with no test run or after a failing one, or announces an action with no result; at most two send-backs land on one turn and a subagent turn is never sent back.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-checks/README.md#L3-L3",
+          "version": "repo-lines-v1:sha256:e44a54c821a158da57fd32b8da6667b02fcde4ab9318453cfd005ebbb7bedd5f:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTQ0YTU0YzgyMWExNThkYTU3ZmQzMmI4ZGE2NjY3YjAyZmNkZTRhYjkzMTg0NTNjZmQwMDVlYmJiN2JlZGQ1ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTQ0YTU0YzgyMWExNThkYTU3ZmQzMmI4ZGE2NjY3YjAyZmNkZTRhYjkzMTg0NTNjZmQwMDVlYmJiN2JlZGQ1ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWJhZmI1NjAzYjhjMWE4M2E5YjgwOTFjNTVjMzhjOTgwYjA1MzgyNzQzN2I2ZTc3ZGNjM2Q1Y2Q1NzU3ZDdlYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODI2MzcyYWQ0NDJlOThmMGU2N2UxNGM2OWFhZmE4ODZhZGE3ZDJhYTJiNjYxMzg3MTRkYjRjOWQxOTJjYjFlNCJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-checks/hooks/turn_checks.py#L323-L341",
+          "version": "repo-lines-v1:sha256:dec59ff6f3f6f2dae60821ea5b60e96805474e1d18d49177f0740a969fe567ef:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1NzY2ODFjYjRhNGJkMjZkOTgwN2IwMjhlMjYxMGY0N2ZmODA0ZDBlYzhhNGZjNWUwZDNiNzM5ODJjZTJhOGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1ZTdkNjNmMDBkNzBkNjZiY2I3OGY5MDQ3N2UxMDlhNzg5NjkyZmY3YjllNjFhMTg3M2ZkMjNiM2E1MGZkMzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4MTI5MDA5ZmRlODY0MTRhODgxMjBiYmYyNTRhNTg3YmJjMDdlYjEyMmU0YTc0NjljMmY3M2M1ZDNlMzhiYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f6cbcd939bab4006807b5fa6fc1c6a19",
+      "statement": "A phrase inside quotes, or one that follows a negation word in its sentence, is not treated as a claim.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-checks/hooks/turn_checks.py#L140-L160",
+          "version": "repo-lines-v1:sha256:d49d46ceea3ebe88f128167e1784132d46a1c942948dde8c5304b178676bb49f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViMTJiYjQ0YmM0MmQ2ZTljNDQ1YzU4N2E3ZmM0YWYyMjIxM2RlZTJlODA2YWJkMDhjOWFhZmRkNDA2Yjk5ZjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNiNmIwZDAyMzMyODUxZWVjNTkzMmUzZjZjYTRmNWRhZTViODkxYmI3NGM5M2FkNmZkMTA0NzdiOTM0OGE4ZTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlMTc1ODIxMWRhMjk0MGY0ZDVlZGIwZWE5NDdhYjY1YWRiMjA3ZTE4ZGU1ZjRiNzkxMmNiZDViZGMyNzNjNWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBiOTlmNzQxMmM0N2VmNjcxYzkxNzNjMGNmOWE5MjBiNGEzMjAzMjAxNmQ4OWZhZWRkYjAwOGZmYjEyYWFjN2YifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a5c62ac8cb8a416eb28ae114768fc137",
+      "statement": "The turn record is one JSON file per session id under ~/.vibe/mistty-hub/checks/, and records older than 30 days are pruned on the next write.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-checks/hooks/turn_checks.py#L258-L300",
+          "version": "repo-lines-v1:sha256:b9335ab294937eebe5aa392142f38e7e2b3821284fbabc0d3c4c5bf52e37c74e:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyYzVkOGJkYjk1MGU5YmNjZDIzMmYzNzM3YzQ4ZGVhOGYyNDI3YWIwYzE1N2M4MTkyNWM0NzZlNDU3NTAzMjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3MDE0OWUwNjlhZDY3ZWNjZjQ3MzY0NmZmMWM3NTAwNTBkMzI5ZDExMDAxOGRjNTc2Njg3OGVhZmExZDYwN2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5MjY3NDEyNmNiNWUzY2UwN2Q4NTkxYzcyNjFlYWIxNWZkNzljNGNlYjk4Zjg2M2JhNjAwODEyMGM4YWJhYmUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0aab763d6426420d8356e74859f1ded9",
+      "statement": "After each write_file or edit, Python files are compiled and ruff-linted for names that do not resolve, and Rust Regex::new literals are scanned for syntax the regex crate rejects; findings reach the model only.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-checks/README.md#L5-L5",
+          "version": "repo-lines-v1:sha256:c8b6324ae22dea9bd7b55be22ec806ec01ae5bbaaadb8e3da383af32c07ca5a2:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzhiNjMyNGFlMjJkZWE5YmQ3YjU1YmUyMmVjODA2ZWMwMWFlNWJiYWFhZGI4ZTNkYTM4M2FmMzJjMDdjYTVhMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzhiNjMyNGFlMjJkZWE5YmQ3YjU1YmUyMmVjODA2ZWMwMWFlNWJiYWFhZGI4ZTNkYTM4M2FmMzJjMDdjYTVhMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjE3ZmE5NzA4MjcyNmNiODZhZDBkYmEyNGZkNzZjMGNhZDg0NjU4ZmVjY2U3NDFhNjM3ZmMzMzZmMTQ4MzNmZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmNlM2IyZjgzMjEzNDg3NWQwYWFiNmExMGNkYTMzZDg2ZDRiMjBjODNiYjRjMzgzNjQwNTAzNWEyYmU0ODc3ZSJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-checks/hooks/check_edit.py#L28-L59",
+          "version": "repo-lines-v1:sha256:0510bc6178d61e4adefce73ecd66d18f046de360cf6f24ab5bccf756d4d34a46:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhYzM5MGVhYzEzNjZlZTZhMmY5NGQ1ZDU3ZThlOGU3MmQ3MGMwZDk5ZTVjYzc2ZWJmMjFiNjk3NTQxNzczN2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyNmJmM2M5M2NlYmZmODcxZDg3NjBlOWQ0ZmJmMzkwNjY0ZDNiODZiNDk0ZDdmZTVmZWJjM2VjODlhZTcwNGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3M2YxODlhOTQ2ZjEzNjI3ZTVmZjQ5ZjNjZDUyOTEwNTI0ZTgzYzBiZWQzNjFkNjc0MjgwMTg1Yjk0YmU0NmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIwZjQzNjRmZTljM2U4N2E4ZWU1YmI1YWE3ZTMwMGM1MjBkNjEyYWFlN2ViNDdjYzQwNjkwMTE2ODhkNDM4OTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_be0e801f36554efdbf2123bcad03de0f",
+      "statement": "The TypeScript twin mirrors the four bindings and splits its modules into lib decisions, constants tables and pure utils, with entries staying in hooks/.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/javascript/mistty-checks/ai.mistral.vibe/hooks.toml",
+          "version": "repo-file-v1:sha256:452e4b23c6044caabaa439d65f92a670f59140fb951ce5049c21325d5a50b9cd"
+        }
+      ]
+    },
+    {
+      "id": "claim_b51219e1d31c489aad21a3d2786cbb07",
+      "statement": "mistty-checks ships a worked EXAMPLES.md demo in which a final answer claiming tests pass with nothing run is sent back by the post_agent hook, and a written file with an unclosed bracket gets the compile finding the model then fixes.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-checks/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:ff83adfc5aa0435912ea4708f425d013da36d89cd7c0aa5c911a492d744fb93e"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}

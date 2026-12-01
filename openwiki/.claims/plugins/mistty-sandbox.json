@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:846fccf11c45c191264cec2e492926e7ba8d874be1c180dbc48ff9d9c6bddeda",
+  "claims": [
+    {
+      "id": "claim_94ae07785492447985583830ed249d72",
+      "statement": "mistty-sandbox binds two hooks: sandbox-wrap on pre_tool rewrites the approved command to run inside the sandbox, and sandbox-hint on post_tool explains a refusal.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-sandbox/ai.mistral.vibe/hooks.toml",
+          "version": "repo-file-v1:sha256:4390c96758e947181a4d3db669ab3fbace9a4af86174e5853bf68d7726b95a55"
+        }
+      ]
+    },
+    {
+      "id": "claim_fba1a4dc158a47d181ea46700e601bf0",
+      "statement": "The wrap runs the command under sandbox-exec on macOS or bwrap on Linux, reads stay open, writes go to the session folder, its git worktree, temp dirs and configured paths, and a missing binary runs the command unsandboxed with a notice.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-sandbox/README.md#L3-L3",
+          "version": "repo-lines-v1:sha256:43dc13788831c11d45d28915301f3c4c19c404081223546492a96abd2e76b096:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDNkYzEzNzg4ODMxYzExZDQ1ZDI4OTE1MzAxZjNjNGMxOWM0MDQwODEyMjM1NDY0OTJhOTZhYmQyZTc2YjA5NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDNkYzEzNzg4ODMxYzExZDQ1ZDI4OTE1MzAxZjNjNGMxOWM0MDQwODEyMjM1NDY0OTJhOTZhYmQyZTc2YjA5NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2E2MDFjNzUxODc4OTc1ZjNiODViMzg2MjRiZTM2NGFiZWY1YTExMjQyYjhhMWQ0NzVhZmExMDM3NGFjMzUwOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODNmMTQ1MDZiODFlMzUxNjcxMTY2YjI3ZmU2ZjI5MWNkMTBkNDliMzE1YWI2YTg0YzEzM2FiM2UxNDc3NDQxYiJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-sandbox/hooks/sandbox.py#L30-L34",
+          "version": "repo-lines-v1:sha256:1b5fbfcd8dafc6e56e5c0016754465d4b287eb43e3e8e08aa4918b2943637130:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmQwNGZhNTRmNWMzOWYwOGJiMzdlNzliMjNmYjkwNmE5NTljZjgyMTdjZDM4ZTEzOGY1MWFkODVmMTNhMWQ2MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWFhOTBmNGEzMjk4NTIwMDM1MDA0NGMzZjU1NTkxNDM1ZjA3NmNjMDNkMTc4Mzc1MzNjYTQzYWY1MDM5MzQxOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzM3NDBlZDM3NGJjOTFjZmNlNTA2OTBjMGZmOThjMWU2NzI5MjJhOTEzYjdiYTIwNWVhMmMzMzM3ODA1NjVlNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGJkZTI2NTc3Nzg1MDNlMWEwN2RhY2RiZjNmNzhkMDI4NDU2MWFlNDU0YzIyZmJmMTYwZjQ1Yzg1MjA1ZWY5ZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_bd7227ff14fd43b2b99848c950054adf",
+      "statement": "The sandbox is off by default and configured in ~/.vibe/mistty-hub/sandbox/config.toml with enabled, writable_paths and network, deny being the only closed network value.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-sandbox/hooks/sandbox.py#L84-L104",
+          "version": "repo-lines-v1:sha256:5d45c99d52b67c067b5a7f3f260096df9aafaa847e2e9346a86d8862bf20314b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OGFkZmJmMTMwZTczNjIzYTYzYjk5OWNmNDI4N2VlNjM3OTM5YmQ0ZDVhZmQzN2NlMjRkYjU5MjExNjZlOTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyNGY3M2I3MDcyNjczODIzZTM1ZWZkZDE4ODgyMmMzOWQxMDA2NTg4MTA2ZWJiZTRlM2NmZjgzODcxMjA5NDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdkZmU3ZjE4ZTBjN2I3OTRmYTAxZDU5NWY4NzBjNmEwYmIxY2Y1NDBhMTNhNDg0MWM5YjJiYWUyN2VlZjJjZTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZiNjA2ZjdmYTJlOGE3M2VmM2NjNzI5NDRkMTE3MjQ0ODJhZjY0YzBmYmNjODUyYjY0OWQ5NDcxZjY5OWZkN2YifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7b3dbc97a5374ec1ab216d1b782ebd99",
+      "statement": "Vibe checks approval against the rewritten command, so an allowlisted command asks once wrapped and with bash on ask every shell call asks.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-sandbox/README.md#L9-L9",
+          "version": "repo-lines-v1:sha256:d964244404b61af4156f9bd855ede52c0f32e019d3d9e6f32dcd2788bbfa2355:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDk2NDI0NDQwNGI2MWFmNDE1NmY5YmQ4NTVlZGU1MmMwZjMyZTAxOWQzZDllNmYzMmRjZDI3ODhiYmZhMjM1NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDk2NDI0NDQwNGI2MWFmNDE1NmY5YmQ4NTVlZGU1MmMwZjMyZTAxOWQzZDllNmYzMmRjZDI3ODhiYmZhMjM1NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGIzOTJjMjc3YTcwODVhNzc0OGFlOWQ1YjQ5N2YwNWFiZjYzODdkZjdhMDljYTc1YjI2MmRiZTQzYmRiODIxZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTQ0MjEwZWViOGEwMGNkY2MyY2Q2YmNlZmU0ZDJkYWRiYzVkZWM0Zjg4NWM3MGI1MmRlZjhhZDE5NGM2Y2YyNiJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-sandbox/hooks/wrap.py#L1-L5",
+          "version": "repo-lines-v1:sha256:d873ce0ddb20c5df54027f90787287e832773cec34c2318bef7ed4ef3da3aa6f:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjY1ZjcwMjRkNTliMjA4ZjI4MjE3Y2I0MWFmNTQwMzQ5Y2Y2NjE1YjYzNWY5YTJkN2E5OWE4YmVmNzNmNTdmYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTMwM2VjZGQ0YTRkMTBmMTljNzNmZDQyZmQxMjQzN2ZkMzM1NGE4MjY4MTYwNWRhNTI1NWE5N2EzOTA2OGRiYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTViNmU4NzA2YjQzMDQ3ZjJhNmRiNjdmMTMyNjM4NTk1NjA0ZTY3ZjM2OTY2ODc2Y2UwMTU4ZjAwNTNlNmJkMSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7584c63ad0bb42869f204dbc5361be24",
+      "statement": "The post_tool hint follows the shell's own output, names the way to get a refused write or host lifted, and never retries the command.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-sandbox/hooks/hint.py#L1-L5",
+          "version": "repo-lines-v1:sha256:a41c1cca92f0424f08ba7efa99a8b8bb5fa7d1bf6f3d85f4320903f69e705c91:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmVlYWY3MjQ5MTgxZjZjNDBiOWJlN2QzMmRkNTA0NmY2ODkxNmZhMThmMzJkNmU1NjYyMTA0M2FlYWZhNTJmOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTU2NjQxMDBkZjMxMmQ1MTViNTU1Yzc5OWYxM2Y3MTg4ODc0MjAxNzNlMjVkMzUwMjcyZTBlMWRiMjgzZGJkZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2945a9e84d4b4c208aac5e06c97df59f",
+      "statement": "mistty-sandbox ships a worked EXAMPLES.md demo in which a write outside the allowed roots fails inside the OS sandbox, and the post_tool hint tells the model only the user can allow the path.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-sandbox/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:edaf656c3164f049ed13985838a5b2ae60bdf95006dc52f6dad5ef98ba6f0a6d"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}

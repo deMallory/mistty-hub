@@ -1,0 +1,13 @@
+tmp/
+node_modules/
+__pycache__/
+plugins/*/*/_shared/
+/.agents/
+/.claude/
+/.grok/
+/.idea/
+/.vibe/
+/Claude outputs/
+.DS_Store
+/docs/
+dist/

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:c8c95ddd5d74be440573c185a36ffc87aa733a640e07c47f1668c4772476b42c",
+  "claims": [
+    {
+      "id": "claim_9bc300ed97384f4da314fcbeb83d3996",
+      "statement": "Commits use type(domain): subject, one imperative line under 70 characters, domain = plugin name, no body or trailers.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L32-L34",
+          "version": "repo-lines-v1:sha256:b6834ba2b22705e8054c054fcd313273a040843bf137a1a3dda428ac225cdb6a:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2E3ZWUyYTc2MGMwZDliODI1NGY0MTA5NWQxNjQ1MGUwYzMwOTVhZDc3NjdjNjFhNDk1ODI3NWYzNjRlM2RmNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMmI5NWRlZjUwZDkwMjA1YmI0OTExODJhZjA1NTNiOWY0MjRmODliMGY5N2Q3Nzc4NGYwYWZjZGZkYWU0N2U3ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzM2NGFkMzQ5NGI1ZjQ4NTRhODg4NmNiOTY1YjVmMjE5YWRiZGYzODY5ZWJhNjlkMGZkYTllZjdlMjQwOTBjZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDI0ZDQwYjVhNzBhOTI2MGI2NDE4MDJiNzEyYzE2NDU5MzhjNmU2NDgzZjhkZDIwMTU4ZTg3YTI3MzdmZmRiOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_76e1b4f3f7fa4b41b9f8c00d38df619b",
+      "statement": "python3 scripts/build.py runs before every commit and in CI, failing on a bad manifest.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L30-L30",
+          "version": "repo-lines-v1:sha256:c7a378b2fff427041391577cbd91039265f3ead3b90e1faab717dd2e28f33bc1:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzdhMzc4YjJmZmY0MjcwNDEzOTE1NzdjYmQ5MTAzOTI2NWYzZWFkM2I5MGUxZmFhYjcxN2RkMmUyOGYzM2JjMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzdhMzc4YjJmZmY0MjcwNDEzOTE1NzdjYmQ5MTAzOTI2NWYzZWFkM2I5MGUxZmFhYjcxN2RkMmUyOGYzM2JjMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2NhYmVhYTUyMmM0OGQ5ZjQxNzhhYzU2ZDRjZjAxMDVhYzQ4MGYzNjQ3YmJmZWM0NmJjNWQ1ZDM1MTc3YTEwMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzRjOTA2MTc3NTlmM2Q5OGViMTkzNzU2ZDg1YTQ0MTJjNTk0ZDM1YzM5OTIxNmFjMDk5YmU4MjZlNDRmMjYwOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_609884a6c8b54d88a5e15d6df1e2209d",
+      "statement": "A plugin README is 10 lines or fewer and the manifest carries the ai.mistral.vibe block with schemaVersion 1.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L9-L13",
+          "version": "repo-lines-v1:sha256:88ad8cc9cfec50fb82e98f1a39d3cb3dc16079f6b1ca624d68509668caa6a285:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTIyZmRkOTllZjkyNjY5NWQ3MzM4MTNkYWIxMDM5ZWQxOGJkYmQwZDY5NjBjYjM3ODg3Y2IzMDY4YWQ0MWExNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDUyNzg1NDkzOWNmYjNmNmZhMzhkZGFlY2NkMTVjODE4M2NkODJjZWVlM2E4NzAzNDNiZmIwMWNlYmI2NWUzZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDcwMTI5OWEyZmZkMGMwYzE0OWE4Y2E1ODcwNGM3OWQxZTk3ZmVkNzdlZmE0YmZiODAyZWZlMWZjMGYwMWE5MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDAyM2MyOGIxNTZiZTg1ZDZlYzA1ZWRiMjMxYWY4ODk3MDM3ZGViMDAwZjY2Y2NlZTMyNTQ1MTM4ZDIxYzMxZSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-25T19:19:40.793Z"
+  }
+}

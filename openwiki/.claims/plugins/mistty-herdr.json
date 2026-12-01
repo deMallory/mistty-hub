@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:5b29445dd488b435609b35223bb25236e22f83a05a2b87229dedbd95261137ae",
+  "claims": [
+    {
+      "id": "claim_5eb9caa8c153408f9285d12ae440f56e",
+      "statement": "mistty-herdr binds four events to one entry script per side: pre_agent working, post_tool resumed, notification blocked, session_end release.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-herdr/ai.mistral.vibe/hooks.toml",
+          "version": "repo-file-v1:sha256:15771f0fdc995c3380c9e62dd21dce4633751515ab60750f3ed892fbff960cf8"
+        }
+      ]
+    },
+    {
+      "id": "claim_d35aed95ae044cc1bda0ad935bdfa52a",
+      "statement": "The hook speaks the herdr self-report contract: herdr pane report-agent with a state of working, blocked or idle, the argv that resumes the session, and herdr pane release-agent when the user quits.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-herdr/hooks/herdr_report.py#L1-L11",
+          "version": "repo-lines-v1:sha256:39e95d48c529b87dec126637ddbfa0404e920dd8f500fb2fce0b49dd75d87132:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwMmU1M2U5Y2E2M2JjNTc4YzRlZTgxZmI3MWZhZWE0MjFjNDYxYWUzMTI1ZGFjMTZkMzM0ZjI4YWNhNWM0ODMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwY2ZiZGVmZDYxOTI0NDk3YzI2MzllZDQ5M2Y2YmViMWVmZDMxZDcyZTU2MGI3MGM2MTZmYmU4Mjg2NjJjMzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFhYWY3NjM3Y2I2ZTdlNWRiODVkNjM0Mjc0NjAxNGRmMDQxY2NkNTU4YTkyMGIyOWViNmFjNzE5ZDdiYWY1YzIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_73d2c188790d4e2d8f4529b87733cdd3",
+      "statement": "The pane's last report lives in one JSON state file per pane id under ~/.vibe/mistty-hub/herdr/, because each hook call is a fresh process and PLUGIN_DATA is per session with a subagent getting its own.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-herdr/hooks/herdr_report.py#L64-L78",
+          "version": "repo-lines-v1:sha256:10a4bfd99f491bf8402b453d6d298c674b51332e5565d515d5b49395fa535e38:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5ZGM1NGMzM2NjOTY2YzIyOWJjYzgwMmQ3MmYxMGM1NmY3YjhkODNjMTU0NTk0Yjc5NTY2M2JhNmRjNDM5NGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYxYzJhMzc3YTE4OGRlZWU4NmRiNjE2ODhmNDE0NmVhMzM0YWVlMDIyNGM4MWQ2NDQ0NmJiMWE1YWVhZjEyOGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYzRhN2QxY2M3OTZhYmEzZTQ2NzIzMzI3ZjUxN2U5ZjgxMTk4MmQyNTBmMDcwMjk4NmU0YjU3NjRhZDk1ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNmNDQxNmQ5YTQ1ZGJjYTM2MWViYzFlNzYwOWY1NWE4NjAyY2FmNTkwMmJkNDFhOWI0YjczYzgzODliMWYyNzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f4ec65f711744d3289e07129e5132a70",
+      "statement": "Only the root session moves the pane between working and idle; a notification reports blocked with the message and a following tool call returns it to working.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-herdr/hooks/herdr_report.py#L147-L170",
+          "version": "repo-lines-v1:sha256:2a34ab9840f7886d4ffb8d1783c0eb4762644e5000bfaad4e6a14f90641d3078:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhMWE3YzkyZWQwZjAxZGM3NGJlYWI2MTExYTNhZDk2NzE4YzZlYWUxOGU0ZTQ0ZmQ4OGU0NDlmNTEzMjhjYWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1ZTJlOWNhN2E0OWYyOGYzNmRhMWIxNDZjNmIyYmUzZjMyNTVkYWY3MzdjZTVlMTJlODk0NzBiY2FmNmJiNTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlMjkzZjIxODU1MzliMjI2ZWFhMDNkM2UzZDQxMDYzZTZiY2I0ZjkwZTg1YTgxZDE5YTY4NjgwMGVkODczMTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQyZWJkZTQ0MDJjNzgyODYyZTFjODRhZWU0OWM5N2E3YjQ2N2RmMzE3N2IzYTM2Y2NhYmI2MTc2ZjQwYWQzZTQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_793b2768c82b4e08ab8034fd6e93ab9b",
+      "statement": "A report must never disturb a turn: every failure exits 0 with empty stdout, and outside a herdr pane, without HERDR_ENV=1, every hook exits at once.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-herdr/README.md#L7-L7",
+          "version": "repo-lines-v1:sha256:98d7576dd56cef2a87802b54f300f8060c2efe86055a168bbcea281205ec232b:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOThkNzU3NmRkNTZjZWYyYTg3ODAyYjU0ZjMwMGY4MDYwYzJlZmU4NjA1NWExNjhiYmNlYTI4MTIwNWVjMjMyYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOThkNzU3NmRkNTZjZWYyYTg3ODAyYjU0ZjMwMGY4MDYwYzJlZmU4NjA1NWExNjhiYmNlYTI4MTIwNWVjMjMyYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWJhNjdjYzRkOTNhZmUyYjlhNGVhNWViMzExNzJkMTJhNGQyNWMwYjNiMThkOGI3MzM4ZmJmNjdkOGVmMjgxNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDljNDk3MTg1Yjk4OWNhOWE1NWU3YzIzMTk1M2U2NDI1OThkNzljYmMzNmY0YzViN2YwZTYyNGRiNGRjZmU1NCJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-herdr/hooks/herdr_report.py#L1-L11",
+          "version": "repo-lines-v1:sha256:39e95d48c529b87dec126637ddbfa0404e920dd8f500fb2fce0b49dd75d87132:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwMmU1M2U5Y2E2M2JjNTc4YzRlZTgxZmI3MWZhZWE0MjFjNDYxYWUzMTI1ZGFjMTZkMzM0ZjI4YWNhNWM0ODMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwY2ZiZGVmZDYxOTI0NDk3YzI2MzllZDQ5M2Y2YmViMWVmZDMxZDcyZTU2MGI3MGM2MTZmYmU4Mjg2NjJjMzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFhYWY3NjM3Y2I2ZTdlNWRiODVkNjM0Mjc0NjAxNGRmMDQxY2NkNTU4YTkyMGIyOWViNmFjNzE5ZDdiYWY1YzIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d0049f1eb8bb4fb9b56900251e78acdc",
+      "statement": "mistty-herdr ships a worked EXAMPLES.md demo showing the fail-open path live, a session with HERDR_ENV set but no pane answering cleanly, and the pane report contract the fixtures pin: working, blocked, idle and release-agent.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-herdr/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:bf84793ab110d771d842879d0802ee87abc64f745fce963c74d4ed5ce36c31f7"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}

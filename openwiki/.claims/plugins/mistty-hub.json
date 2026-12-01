@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7f14e6442ba143116201dd7f51bd7e54615da53e730032fbba208ebd70a9dc9a",
+  "claims": [
+    {
+      "id": "claim_a781e122592049cf9f1f3be9444aef16",
+      "statement": "mistty-hub ships two user-invocable skills, /hub and /hub-tooling, and nothing else: no hooks, no MCP server, no bin.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-hub/plugin.json",
+          "version": "repo-file-v1:sha256:669693401243f1467107505082a74398b7060ed8f2840243fb2990cbb56be266"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-hub/skills/hub-tooling/SKILL.md#L1-L4",
+          "version": "repo-lines-v1:sha256:bdec2f7ea8dd97e6b97af8a626208a1fff084f4092c82a40ed35ebc479884dc8:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUyZDcxMTEwM2Q1MGE0Mzc4MzBjNmZiY2QwNGZiNGJhYjQ5YTBmODJmNmQyNmQxYzc5MWM2ZTg0ODhkZDA5MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTFiNzE2ZGI4ZGVmYmNkM2JmZDU1ZmIwNWZlNWRlOWY3NTBkODUwMGU0YWU2NTIxYzQ2YTYzYjFhMDAxYTA2ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzA5NDliODhjMDZlZjRiZjdkODVhYTZiNTBiZWE1MTU5OGRhMmJmYTgzNjg1MWIyNTljMGVhNGNlOGZmN2RmYyJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-hub/skills/hub/SKILL.md#L1-L4",
+          "version": "repo-lines-v1:sha256:56c64a7d62f7a1f7056c2f88987cdce2871841cb4080d594565f1f674484e0ea:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUyZDcxMTEwM2Q1MGE0Mzc4MzBjNmZiY2QwNGZiNGJhYjQ5YTBmODJmNmQyNmQxYzc5MWM2ZTg0ODhkZDA5MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTFiNzE2ZGI4ZGVmYmNkM2JmZDU1ZmIwNWZlNWRlOWY3NTBkODUwMGU0YWU2NTIxYzQ2YTYzYjFhMDAxYTA2ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODYxMjY0ODEzYWNmMzY2OTZmYThkNDNjMDc3Y2I1N2U0YWVjOTliMTgzYzFhMzIyOTI1NDlhOWUwZTNiZDQ2YiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b02dbe2e643e42799dd1b90b0230d251",
+      "statement": "/hub degrades gracefully: a missing sibling plugin reads as not installed plus what it does, so the command works alone as a catalog.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-hub/skills/hub/SKILL.md#L20-L23",
+          "version": "repo-lines-v1:sha256:174ceeb4c49485abd8c811e1cf7d6ac9904e7a1b2310c943eee9fce74caa8ec3:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM0NzhhZTdjNTFhZmY0YmEzZThlN2I4MmQyMzM0NmMyOGI3NDkyN2Y3NDhlMmZhM2FhNGM5ZDRmMmVlNWIzOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWYyOTM4YTk5YWY2N2Q2OWJmMzMxZjU1ZGIwYzNjNGIwNWNmMjYxMzVlOTEzNWRhNWY5MmZmMTg1YjVjOWFiMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmEzOTRjNjZhMzA4NzBiMDc4OWI5YmQ3YzUyM2EzM2UzNTJiYzlhYTQyZDYwYWU1YzEwZmQxNzY0MWM3Y2M0NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjhhYWRhZDNmZDU1MWE5NmFiMzQxMmQ3MTk5NTM0NDYxM2M1YjVkMGRiOGJmN2Y4ZGFkMGMzNzUwNWVmOTBjYSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c1383a8f7a304e43955fdc10e0edfba5",
+      "statement": "/hub installs a plugin through scripts/install.py only, never by writing a sibling's files directly.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-hub/skills/hub/SKILL.md#L24-L26",
+          "version": "repo-lines-v1:sha256:f8aadad3fd551a96ab3412d71995344613c5b5d0db8bf7f8dad0c37505ef90ca:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Q2YjZlMGNhYWM2YjU5M2FlYzk1YThmMzRlNDVhMmFmZGNmNmZhZjcyNTA5ZWMyNWIwOWY0MmVmMTI4MTUzNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTk2NGVhYmI5NGNkZDE2MTkxZjI5NWM4NTk1YzFhNjNiODE5ZWViMjliMTQ5MDllY2Y1YTg0OTY5ZTBjMjk2ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmJjYThjYjRjZmZiNjJkODYyNGYwZjE5NWVkNTdhMmM0OGRmN2RjNTJhMWNhMjEyMjhmYmY4Mjk2MmI1M2MxYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTMwNjFlYWMzZjcyMjU2NWNjNTNiMmUzN2IyOGViNGY2MzUwNGQ0YTg3ZDExMGFhYjBjYmZmZmY2OTlkM2Q4NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_80d323c70a24477b9987aeef58051ca8",
+      "statement": "/hub-tooling is read-only: it probes each plugin's own store and refuses to write, install, patch or ratify anything.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-hub/skills/hub-tooling/SKILL.md#L30-L32",
+          "version": "repo-lines-v1:sha256:2f8d1d1eba2716812b551f23121c4e64bf1e68ac9431acb9bc8244f567791fdc:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTI4OTdkMDlkMmI1MzkzYTc3OTJlYzNiZjBlNWJhYjliZTk3NjhjNTdjYjZmZDU0NjhiZDYwNGY0YjVkYzE4OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjA3MDllYjU4YjkzOTExMjk4N2Q3M2FhMDY0NWFlYzUwZmI1OTRkZjdkOGFmZWQ0YTQ2ZmMzYWYyYjlhMDQ1NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzI5YTIzYzZmM2FjZWFhMTljMGYzMjI3NDE5YmFmYjlhYzU3ZjUzOTY4OGM1N2MyZDdiYzBmNWFhYjJiMzRkMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_0a028fb735534ba18d3b3477e62bae29",
+      "statement": "The back office never probes mistty-gates from bash: the guard refuses any bash command naming its CLI or state dir, so the row reads the banner or names the status command for the user's terminal.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-hub/skills/hub-tooling/SKILL.md#L17-L19",
+          "version": "repo-lines-v1:sha256:c383cec1c7e6673bcec98994c1d9ff684c039b29b3819ae7af86b025bb7b9445:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmU0ZTQ3NTU1NmZiMDU1NWRmMGU0MDU0NGU5NzAxZTYxMTE0OWQzYmE1Y2I5M2E1ZjAzMTU1Mjc2MjRjZjg5YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWY1MzRhN2I1ODU4YTE4MTEwODRlYjUxNWQxMDkxOGZlNTk5NDVmNzZmYzFkNDQzMTYzYzk3MWMwMzI1ZjQ5ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWJkNGMzYTA0ZDA0YTVhMWI1ZmQxNjk4ZDliZTMzNmVjZDQ2YjhhNjc4OGE1MTVhMTA1ZTY4NWE2NTZlNjU0NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWViMGI3ZWY0MTk0MDRlYjdiMDJkNWU5Nzc5NGFhNGJmMjMyODc2NjRiYTAxYmY0NjNhNmYzOWVjNDMzMjY3ZCJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T11:40:03.843Z"
+  }
+}

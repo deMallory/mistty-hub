@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:4f5b5e4d545b13ef11a6c65f52ae4a4bac20f067bc3ec5e10d2b2b13c5c12823",
+  "claims": [
+    {
+      "id": "claim_e5fd60f113014c21b39d066e5cda8960",
+      "statement": "The mistty-gates TypeScript twin splits its modules by concern: gate-entry.ts and banner.ts stay in hooks/ as the entries hooks.toml names, decision modules live in lib/, shared shapes in types/, wording tables in constants/ and pure helpers in utils/.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/javascript/mistty-gates/ai.mistral.vibe/hooks.toml",
+          "version": "repo-file-v1:sha256:6af2d065d46f36ba96971ff6896ccaaee49ba7bee54c5480d75b1b0beb3d6544"
+        },
+        {
+          "resource": "repo://plugins/javascript/mistty-gates/lib/gates.ts#L9-L15",
+          "version": "repo-lines-v1:sha256:db8a9c905e9b6314dc586cf8b07efe23082d4ef4826ab7bd1ecd4276db53e024:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDNhMDRiNzgyYzM4OGRhZDNjMTcwZmIxYTRlN2Y5YjM1OWI2ZTk4OWQyM2RjMzZhODNkYTFiNDNkNzkxOGIyZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2U1Zjk1ZGRlOTJkOWRmMTY2OWQ5YmRiYzNlODljNDNkZTlhNTVmMGI5NmEwZWY0MjM0ZTE4OTI2NDRmYWNlZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjI1ZmI2YTk3ZjAyZmU2ZDEzM2JjNzRjZGJiNjY4NDM1MjE5ODRiNjBjN2JiM2M5OTQ0N2Q5YmI1YTAwMmQwMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWUwMWY0MTk1MTI1ODA4YmZhOGI1NDAzOTM1NThmYjkwMGI3ZDYwZmMzNWNkZTVhYWU0YzVmZjk3OTNlMzUwNCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_343dd9a728f3482988a24c08c90d3e19",
+      "statement": "Below the Node 26.13.1 floor the gate entry itself denies with a named message and exits 0, so an old Node fails closed instead of crashing open.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/javascript/mistty-gates/hooks/gate-entry.ts#L58-L67",
+          "version": "repo-lines-v1:sha256:4fcc3315769fc68382220eee6cede67355c40cfd7821db0c7ef4d3763c648a48:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlNTgzOTYwMWE3MjBkNjQ5Mjc5YjFiYjVhMmU5ZmJmZmMzYzBlZmU4ZWQ2YTVjNjA1NjQyMGFmOTU5M2U3MjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljNWUzYmZhMjNkNDdkODExOTVjMTIxMGIyZDFhNDBmNGEyMmU0MDY2NTc5YTczZmYwYzNmMmZhYTZjMjExZjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk4NWU4MjJiZmM0MzM2OWQ2ZmM3YjQ4NWNhOWVlMzU4MTQzOWYxMzc3OGRkNTUyZmVjYjY5Njk2NmZhN2U1ZjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFiOWFkYzg1Njc1MWUzNDg2NDRlYTJiODBmNDQ4ZDBhZTJiYWE2MTk2NWJmYWFkNGU4YWM3NDExYTljMTRlNTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_018d319404a849059a4ebefce177d339",
+      "statement": "Both mistty-gates twins answer the same fixture corpus under plugins/fixtures/mistty-gates/, each fixture naming a staged state file or a damaged one, comparing exit code and parsed JSON.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/javascript/mistty-gates/tests/fixtures.test.ts#L1-L32",
+          "version": "repo-lines-v1:sha256:30658f61750723d660d4664e754073bc458e40a15cc6876eab37407f595f2207:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhNDA2Njk1NGY1NDA1ZWE5MDUxYWY2NDMyM2Q4ZTI4MWI2MjhkNTgwNjJkMmFhODkzYzc0YWQ5OTg2YzkzZWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZhNDUwMjNkNWI5MTNhNjkyOTQxMGIxN2MwYmEwNDNkYjk3YTA3OTc4MTE3ZDU4ZmNjMDZiM2JkMWI0ODM4NmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_930ec2c4514c4c28928d2ad9106fff4c",
+      "statement": "mistty-gates ships a worked EXAMPLES.md demo captured live: a work-mode write is refused until the user approves from their own terminal, and the guard refuses any agent tool call that names the gov CLI, so the approval is a human act.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-gates/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:c874aa4d568582f48af31091b87d30b5ea025a4e90053a1c42938405504f954d"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:26:56.203Z"
+  }
+}

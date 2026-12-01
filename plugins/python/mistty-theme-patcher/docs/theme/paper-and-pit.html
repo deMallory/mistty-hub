@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>paper &amp; pit: the Mistty design language</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fragment+Mono&family=Jacquard+24&family=Zhi+Mang+Xing&display=swap" rel="stylesheet">
+<style>
+/* The paper-and-pit register of the Mistty docs corpus. Four registers, four
+   gestures, nothing else: the silent seal, the markings, the body, the secret.
+   Register names live here in the source, never rendered to the visitor. */
+:root {
+  --bg: #efe3c6;
+  --surface: #e2d4b3;
+  --surface-2: #d6c7a4;
+  --ink: #110c14;
+  --ink-2: #6a5f6c;
+  --ink-3: #6f6152;
+  --line: #857866;
+  --rust: #ae2c68;
+  --mist: #e8559a;
+  /* text-safe derivations: the secondary and the primary, deepened for small
+     text on surfaces; the materials stay --ink-2 and --rust. */
+  --ink-2-text: #5d535f;
+  --rust-text: #a52964;
+  --textura: "Jacquard 24", serif;
+  --mono: "Fragment Mono", ui-monospace, Menlo, monospace;
+  --brush: "Zhi Mang Xing", serif;
+  --shadow: 0 1px 2px rgba(17, 12, 20, .06), 0 4px 16px rgba(17, 12, 20, .05);
+  /* type scale: a minor third (1.25) from a 12px step; the seal is display
+     and sits outside it. rhythm rides the 24px baseline; block spacing
+     snaps to its 12px and 6px halves. */
+  --fs-1: 12px;
+  --fs-2: 15px;
+  --fs-3: 19px;
+  --fs-4: 23px;
+  --baseline: 24px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #110c14; --surface: #2a2131; --surface-2: #3a3140; --ink: #efe3c6; --ink-2: #8a7f8c;
+    --ink-3: #857a8c; --line: #6e6274; --rust: #e8559a; --mist: #e8559a;
+    --ink-2-text: #948a9c; --rust-text: #e8559a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .2);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--fs-2)/var(--baseline) var(--mono);
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 72px; }
+
+/* markings — the threshold signals around the seal */
+header .eyebrow {
+  font: 400 var(--fs-1)/18px var(--mono);
+  letter-spacing: .08em; text-transform: uppercase; color: var(--rust);
+}
+.corner {
+  margin: 12px 0 0;
+  display: flex; flex-direction: column; gap: 1px;
+  font-family: var(--mono); font-weight: 500;
+  font-size: clamp(var(--fs-2), 1.4vw, var(--fs-3)); line-height: 1.15; color: var(--ink);
+}
+.corner .code {
+  margin-top: 12px; font-size: var(--fs-1); letter-spacing: .05em; text-transform: uppercase;
+  color: var(--rust); font-weight: 400;
+}
+.updated { color: var(--ink-3); font-size: var(--fs-1); margin-top: 12px; }
+
+/* the seal — silent, at structural mass */
+h1.seal {
+  font: 400 clamp(64px, 11vw, 128px)/0.9 var(--textura);
+  margin: 24px 0 0;
+  letter-spacing: -0.01em; /* optical: tighten the textura at display mass */
+  text-wrap: balance;
+  max-width: 12ch;
+}
+
+/* mist between the two — the only texture, and it is named */
+.mist { height: 72px; position: relative; overflow: hidden; border-block: 1px solid var(--line); margin: 24px 0 12px; }
+.mist::before {
+  content: ""; position: absolute; inset: -60px;
+  background-image: radial-gradient(circle, var(--mist) 1.4px, transparent 1.7px);
+  background-size: 6px 6px; transform: rotate(15deg);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, .15) 55%, rgba(0, 0, 0, .6) 100%);
+  mask-image: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, .15) 55%, rgba(0, 0, 0, .6) 100%);
+}
+
+h2 {
+  font-size: var(--fs-1); font-weight: 500; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--ink-3); margin: 48px 0 12px; line-height: 18px;
+}
+.card { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+
+/* the body — argument with the margin beside it */
+.argument { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 36px; align-items: start; }
+@media (max-width: 860px) { .argument { grid-template-columns: minmax(0, 1fr); } }
+.prose p { margin: 0 0 var(--baseline); max-width: 68ch; }
+.prose .move { font-family: var(--textura); font-size: var(--fs-4); line-height: 1.3; margin: 24px 0 12px; }
+
+/* the secret, first rank — marginalia in dialogue with the body */
+.gloss { cursor: help; border-bottom: 1px dotted var(--mist); }
+.gloss.lit { color: var(--rust); } /* lit gloss takes the theme's accent: rust on paper, pink in the pit */
+.margins { display: flex; flex-direction: column; gap: 12px; }
+.mnote {
+  font-size: var(--fs-1); line-height: 18px; color: var(--ink-2);
+  border-top: 1px solid var(--line); padding-top: 12px;
+}
+.mnote .k { display: block; font-family: var(--mono); font-size: var(--fs-1); letter-spacing: .08em; text-transform: uppercase; color: var(--rust); margin-bottom: 4px; }
+.mnote.lit { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .gloss, .mnote { transition: none; } }
+.gloss, .mnote { transition: color .15s ease; }
+
+/* the secret, second rank — the inversion figure */
+.plates-fig { padding: 12px 24px; margin: 24px 0 0; }
+.plate-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.plate-grid .plate-label { grid-column: 1 / -1; font-size: var(--fs-1); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2-text); margin: 6px 0 0; }
+.cell { border: 1px solid var(--line); padding: 0; }
+.cell i { display: block; height: 48px; }
+.cell .h { display: block; font-size: var(--fs-1); color: var(--ink-2-text); padding: 6px; }
+.figcap { font-size: var(--fs-1); color: var(--ink-2-text); margin-top: 12px; }
+
+/* the materials register */
+.plates { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.plate { padding: 12px 24px; }
+.plate h3 { margin: 0 0 4px; font: 400 var(--fs-4)/1.3 var(--textura); }
+.plate .sub { color: var(--ink-2-text); font-size: var(--fs-1); margin: 0 0 12px; }
+.swatch { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.swatch:first-of-type { border-top: none; }
+.swatch i { width: 24px; height: 24px; border: 1px solid var(--line); flex: none; }
+.swatch .n { flex: 1; color: var(--ink-2-text); font-size: var(--fs-1); }
+.swatch .h { color: var(--ink-2-text); font-size: var(--fs-1); }
+
+/* the surfaces */
+ul.surfaces { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.surfaces li { padding: 12px 24px; font-size: var(--fs-2); }
+.surfaces .s-name { color: var(--rust-text); }
+.surfaces .s-note { display: block; color: var(--ink-2-text); font-size: var(--fs-1); margin-top: 2px; }
+
+/* the laws */
+ol.laws { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 12px; }
+ol.laws li { max-width: 68ch; }
+ol.laws li::marker { color: var(--rust); font-family: var(--mono); }
+
+footer { margin-top: 48px; color: var(--ink-3); font-size: var(--fs-1); border-top: 1px solid var(--line); padding-top: 24px; }
+footer p { margin: 0 0 6px; }
+footer a { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Mistty · The design language · MMXXVI</div>
+    <div class="corner">
+      <span>Bone paper and pit ink</span>
+      <span>Three themes, one corpus</span>
+      <span class="code">§ Mistty-Design-001 · Rust &amp; Mist</span>
+    </div>
+    <h1 class="seal">paper &amp; pit</h1>
+    <div class="updated">Stated 2026-10-15 · revised the same day</div>
+  </header>
+
+  <div class="mist" aria-hidden="true"></div>
+
+  <main>
+    <section class="argument">
+      <div class="prose">
+        <h2>The question</h2>
+        <p>How can one design language cover both places Mistty lives: the dark terminal where the work happens, and the light pages that explain the work?</p>
+
+        <h2>The antinomy</h2>
+        <p>The docs must look like the tool. The docs cannot be the tool. Both clauses bind. A doc that loses the tool's look documents nothing: it could belong to any project. A doc that <span class="gloss" data-g="3">imitates the tool</span> stops being a doc: a page is read, a terminal is worked in. The pages must carry the identity without copying the medium.</p>
+
+        <h2>The answer</h2>
+        <p>The identity is the inversion, not either ground. The two themes use exactly two materials and trade them: <span class="gloss" data-g="1">the same two materials</span>, exchanged. Paper puts bone (<code>#EFE3C6</code>) on the ground and pit ink (<code>#110C14</code>) on the text. Pit does the opposite. One mark does not trade: <span class="gloss" data-g="2">the pink</span>, <code>#E8559A</code>. It is the accent in both themes, and it marks you, the user. Two themes that share an accent are two themes. Two themes that trade their grounds are one language seen from two sides. The pink that never trades is the proof: the same speaker is present in both.</p>
+
+        <figure class="card plates-fig">
+          <div class="plate-grid">
+            <span class="plate-label">mistty-paper · light</span>
+            <div class="cell"><i style="background:#efe3c6"></i><span class="h">ground · EFE3C6</span></div>
+            <div class="cell"><i style="background:#110c14"></i><span class="h">ink · 110C14</span></div>
+            <div class="cell"><i style="background:#ae2c68"></i><span class="h">rust · AE2C68</span></div>
+            <div class="cell"><i style="background:#e8559a"></i><span class="h">mist · E8559A</span></div>
+            <span class="plate-label">mistty-pit · dark</span>
+            <div class="cell"><i style="background:#110c14"></i><span class="h">ground · 110C14</span></div>
+            <div class="cell"><i style="background:#efe3c6"></i><span class="h">ink · EFE3C6</span></div>
+            <div class="cell"><i style="background:#e8559a"></i><span class="h">mist · E8559A</span></div>
+            <div class="cell"><i style="background:#e8559a"></i><span class="h">mist · E8559A</span></div>
+          </div>
+          <figcaption class="figcap">The same materials, traded. The grounds swap. The rust yields to the pink. The pink keeps its cell in both.</figcaption>
+        </figure>
+
+        <h2>The construction</h2>
+        <p>Judgment is carried by type, not by hue: <span class="gloss" data-g="4">no traffic light</span>. Error and success are plain ink in both themes. Nothing in the transcript shouts. You read every verdict. The grammar changes with the surface: cells in the pit, <span class="gloss" data-g="5">the composer they share</span>, type on the page. The materials never change.</p>
+
+        <h2>The philosophy</h2>
+        <p>One thesis, stated plainly. A design decision is a philosophical claim made in material. A philosophical claim is a design decision made in prose. If the claim survives the translation into form, it is law. If it does not, it was never made.</p>
+        <p><strong>The two worlds.</strong> Heidegger, in three sentences. You meet a tool by using it; it is <span class="gloss" data-g="6">ready-to-hand</span>, and it disappears into the task. When the tool breaks, it becomes a thing you look at and study: present-at-hand (Being and Time, section 15). The pit is where tools are used: the session, the commands, the edits. The paper is where the work is studied: the trace, the audit, this page. A session needs both, so the language must hold both, so the themes trade grounds and keep every other rule.</p>
+        <p><strong>The pink.</strong> Heidegger's word for good help is <span class="gloss" data-g="8">solicitude that leaps ahead</span> (Being and Time, section 26): prepare the way, then hand the decision back. Help that decides for the other is bad help. The theme makes the same claim in material. Error and success are plain ink. The design will not color your judgment for you. What is yours stays yours: the verdict, the yes, the no.</p>
+        <p><strong>The lemon.</strong> Sartre, in one sentence: the acidity of the lemon is its yellow. He means the two qualities are one thing met two ways, not a yellow thing with acidity added (Being and Nothingness, 1943; Merleau-Ponty quoted it in 1948). Paper and pit make the same claim: the ink of the paper is the ground of the pit. One design, met from two sides. The pink is <span class="gloss" data-g="7">where the two sides meet</span>, and the pink is you: present in both, changed in neither.</p>
+        <p>That is why the method starts with a question and refuses to design until the question is answered. The form carries the argument. A form that does not carry it proves the argument was never made.</p>
+      </div>
+
+      <aside class="margins" aria-label="Marginalia">
+        <div class="mnote" data-g="1">
+          <span class="k">Exchange, not addition</span>
+          Paper's ground is pit's ink. Paper's ink is pit's ground. The values <code>#EFE3C6</code> and <code>#110C14</code> trade places. No third material enters the pair.
+        </div>
+        <div class="mnote" data-g="2">
+          <span class="k">The one that never trades</span>
+          The accent <code>#E8559A</code> is identical in both themes. On the docs pages the <code>--you</code> token flips from rust to pink with the color scheme. The mist token never flips.
+        </div>
+        <div class="mnote" data-g="3">
+          <span class="k">Read versus worked</span>
+          A page is read. A terminal is worked in. The page borrows the language, never the cell grid: pixels and bordered cells stay in the pit.
+        </div>
+        <div class="mnote" data-g="4">
+          <span class="k">No traffic light</span>
+          Error and success are both <code>#110C14</code> on paper and both <code>#EFE3C6</code> in the pit. You read the verdict. The theme refuses to shout it in red or green.
+        </div>
+        <div class="mnote" data-g="5">
+          <span class="k">Shared, not uniform</span>
+          Paper and pit draw the Grok composer frame (<code>grok: true</code>). Gothic keeps the whole-screen dashboard (<code>gothic: true</code>, <code>grok: false</code>). Siblings, not triplets.
+        </div>
+        <div class="mnote" data-g="6">
+          <span class="k">Ready-to-hand / present-at-hand</span>
+          Being and Time, section 15. The hammer is ready-to-hand until it breaks. Then it is present-at-hand: a thing you study. The trace viewer exists for the broken hammer.
+        </div>
+        <div class="mnote" data-g="7">
+          <span class="k">The lemon</span>
+          The citron-arch workflow reads the session governor through the same passage: Being and Nothingness, 1943, part two, chapter III, section III. The lemon's acidity and yellow are one quality met two ways. Paper and pit are one design met two ways.
+        </div>
+        <div class="mnote" data-g="8">
+          <span class="k">Kept open</span>
+          The corpus reads the session governor through this passage (<code>docs/das_haag_gov/governor_as_dasein.md</code>). Whether the governor is a Dasein is an open question there (h3). This page does not settle it. The design works either way. Human review decides.
+        </div>
+      </aside>
+    </section>
+
+    <h2>The materials</h2>
+    <div class="plates">
+      <section class="card plate">
+        <h3>mistty-paper</h3>
+        <p class="sub">Light · bone paper and pit ink, with pink for you</p>
+        <div class="swatch"><i style="background:#efe3c6"></i><span class="n">ground</span><span class="h">#EFE3C6</span></div>
+        <div class="swatch"><i style="background:#110c14"></i><span class="n">ink</span><span class="h">#110C14</span></div>
+        <div class="swatch"><i style="background:#ae2c68"></i><span class="n">rust · primary</span><span class="h">#AE2C68</span></div>
+        <div class="swatch"><i style="background:#e8559a"></i><span class="n">mist · accent</span><span class="h">#E8559A</span></div>
+        <div class="swatch"><i style="background:#5d535f"></i><span class="n">secondary</span><span class="h">#5D535F</span></div>
+        <div class="swatch"><i style="background:#e2d4b3"></i><span class="n">surface</span><span class="h">#E2D4B3</span></div>
+        <div class="swatch"><i style="background:#d6c7a4"></i><span class="n">panel</span><span class="h">#D6C7A4</span></div>
+        <div class="swatch"><i style="background:#ce8797"></i><span class="n">selection</span><span class="h">#CE8797</span></div>
+      </section>
+      <section class="card plate">
+        <h3>mistty-pit</h3>
+        <p class="sub">Dark · the same, inverted: bone ink on the pit</p>
+        <div class="swatch"><i style="background:#110c14"></i><span class="n">ground</span><span class="h">#110C14</span></div>
+        <div class="swatch"><i style="background:#efe3c6"></i><span class="n">ink</span><span class="h">#EFE3C6</span></div>
+        <div class="swatch"><i style="background:#e8559a"></i><span class="n">mist · primary</span><span class="h">#E8559A</span></div>
+        <div class="swatch"><i style="background:#e8559a"></i><span class="n">mist · accent</span><span class="h">#E8559A</span></div>
+        <div class="swatch"><i style="background:#948a9c"></i><span class="n">secondary</span><span class="h">#948A9C</span></div>
+        <div class="swatch"><i style="background:#2a2131"></i><span class="n">surface</span><span class="h">#2A2131</span></div>
+        <div class="swatch"><i style="background:#3a3140"></i><span class="n">panel</span><span class="h">#3A3140</span></div>
+        <div class="swatch"><i style="background:#7c3056"></i><span class="n">selection</span><span class="h">#7C3056</span></div>
+      </section>
+    </div>
+
+    <h2>The surfaces</h2>
+    <ul class="surfaces">
+      <li class="card"><span class="s-name">vibe-rs</span>: the chat themes. Paper and pit draw the Grok composer frame. The pink names your turn in the transcript, the panel holds the status line, the diffs are inked.
+        <span class="s-note"><code>theme::is_grok()</code> · <code>registry.rs</code></span></li>
+      <li class="card"><span class="s-name">Textual CLI</span>: each turn of tool calls sits in a bordered cell. An approval shows the gate in pixel art, drawn in pink.
+        <span class="s-note"><code>vibe/cli/_mistty_themes.py</code></span></li>
+      <li class="card"><span class="s-name">Docs corpus</span>: the trace viewer, the pilot tracking page, the Rust core migration dashboard, the wiki trees. One token set, mist between the two.
+        <span class="s-note">PRs #436 to #445</span></li>
+      <li class="card"><span class="s-name">mistty-gothic</span>: the sibling. It took the palette and kept its own surface: the whole-screen dashboard, sixteen colours, half-block pixels.
+        <span class="s-note"><code>gothic: true</code>, <code>grok: false</code></span></li>
+    </ul>
+
+    <h2>The laws</h2>
+    <ol class="laws">
+      <li>The page does not name its own structure. No register labels render. The names live in source comments only.</li>
+      <li>One secret at a time. The marginalia is the only element that reacts. Nothing moves behind the body.</li>
+      <li>Pink marks the user. It is not decoration. The mist texture is the one ornament, and the README names it.</li>
+      <li>The seal is silent. No subtitle, no tagline. The name is the statement.</li>
+      <li>Type carries the load. The textura face carries the name. The mono face carries every code and marking.</li>
+      <li>No ornament without a referent.</li>
+      <li>The page follows the system color scheme. Light renders paper, dark renders pit. The mist token is the same in both.</li>
+    </ol>
+  </main>
+
+  <footer>
+    <p>Derived from an elenchus session in October 2026. Moves 1 to 4 are resolved on the record. The refusal is lifted for this page only. New artifacts need new sessions.</p>
+    <p>Authority: the elenchus method. First execution: deMallory. Companions: the governor read as Dasein (<code>docs/das_haag_gov/governor_as_dasein.md</code>) and the lemon (the citron-arch workflow: Sartre via Merleau-Ponty). Materials: mistty-paper, mistty-pit, and the docs corpus. Gothic keeps the dashboard.</p>
+    <p>Status: the language is stated. The pages that speak it are shipped.</p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  function setLit(g, on) {
+    document.querySelectorAll('.gloss[data-g="' + g + '"]').forEach(function (el) {
+      el.classList.toggle('lit', on);
+    });
+    document.querySelectorAll('.mnote[data-g="' + g + '"]').forEach(function (el) {
+      el.classList.toggle('lit', on);
+    });
+  }
+  document.querySelectorAll('.gloss').forEach(function (el) {
+    var g = el.dataset.g;
+    el.addEventListener('mouseenter', function () { setLit(g, true); });
+    el.addEventListener('mouseleave', function () { setLit(g, false); });
+    el.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var note = document.querySelector('.mnote[data-g="' + g + '"]');
+      setLit(g, !(note && note.classList.contains('lit')));
+    });
+  });
+  document.querySelectorAll('.mnote').forEach(function (el) {
+    var g = el.dataset.g;
+    el.addEventListener('mouseenter', function () { setLit(g, true); });
+    el.addEventListener('mouseleave', function () { setLit(g, false); });
+  });
+})();
+</script>
+</body>
+</html>

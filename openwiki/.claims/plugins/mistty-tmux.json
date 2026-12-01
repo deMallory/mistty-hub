@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:ddc36b2db72d1b614e253cd1bff4cc58ecc642f02fd16403e9e812e18f611790",
+  "claims": [
+    {
+      "id": "claim_1f3fc4a533f44f77b2c57a723b88b059",
+      "statement": "mistty-tmux binds four events to one entry script per side: pre_agent working, post_tool resumed, notification blocked, session_end clear.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-tmux/ai.mistral.vibe/hooks.toml",
+          "version": "repo-file-v1:sha256:f2209fa7cc304fdb3c4b3e5f2992dd6199485f0db92f7c393f22824b0ef36723"
+        }
+      ]
+    },
+    {
+      "id": "claim_f00f76008d4f44a5b4623f08f5e13cbb",
+      "statement": "The hook sets the pane options @mistty_state, working, blocked or idle, and @mistty_resume holding vibe --resume with the session id, and unsets both when the session ends; tmux 3.1 or newer is required for pane options.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-tmux/README.md#L5-L5",
+          "version": "repo-lines-v1:sha256:46a117be742ffc7991f731a86b66ebe1c627ac117c752762f8fca9923c11a6c2:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDZhMTE3YmU3NDJmZmM3OTkxZjczMWE4NmI2NmViZTFjNjI3YWMxMTdjNzUyNzYyZjhmY2E5OTIzYzExYTZjMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDZhMTE3YmU3NDJmZmM3OTkxZjczMWE4NmI2NmViZTFjNjI3YWMxMTdjNzUyNzYyZjhmY2E5OTIzYzExYTZjMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzk1ZDU2MTEyOGVhNzZhNGQ5ZDMwMWQwNGQ2NDEzNGI5M2ZlNzg5OWQzMzZiODk4NTA4NTc0MzQ2MDkzNGM5MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmI1YTI3OGEwNTJmNTUyMzBkYWVmNTMxMjVmZWUxMjM2MGIzODZhMjg2MjdhMTU5NDMwYmMwZjdhNjI1MDdlZiJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-tmux/hooks/tmux_state.py#L1-L11",
+          "version": "repo-lines-v1:sha256:0ac5fd84bf1d6abec9277ce276820ae7795015e5089d8e070e2d2f7d77f030ab:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmYjQzMWEyY2Q3Mjk0NTI4MWE0NjIzZmQwNjhlNmNmOTQ3ODUwMjExYjE1MmUyMDc3NzZlYWQwYzk5Y2Q4OTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1YjZlODcwNmI0MzA0N2YyYTZkYjY3ZjEzMjYzODU5NTYwNGU2N2YzNjk2Njg3NmNlMDE1OGYwMDUzZTZiZDEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9c31301d5f6b45bf8780ec2048386c90",
+      "statement": "Outside tmux, with no TMUX or TMUX_PANE in the environment, the hook exits at once and never calls tmux; a subagent never writes the pane; every tmux call runs with a 1-second timeout and any failure exits 0 with empty stdout.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-tmux/hooks/tmux_state.py#L1-L11",
+          "version": "repo-lines-v1:sha256:0ac5fd84bf1d6abec9277ce276820ae7795015e5089d8e070e2d2f7d77f030ab:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmYjQzMWEyY2Q3Mjk0NTI4MWE0NjIzZmQwNjhlNmNmOTQ3ODUwMjExYjE1MmUyMDc3NzZlYWQwYzk5Y2Q4OTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1YjZlODcwNmI0MzA0N2YyYTZkYjY3ZjEzMjYzODU5NTYwNGU2N2YzNjk2Njg3NmNlMDE1OGYwMDUzZTZiZDEifQ"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-tmux/hooks/tmux_state.py#L79-L96",
+          "version": "repo-lines-v1:sha256:089ca3f25ebf363e72be915b1e3f975bcf9cc625539e9473fbabd068c9cadfe5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYyOTEyZDY4OTk5MTU1MDY1MzkwYjQ2MTQ0ZGE2Y2ZkYTFhYzczZWY5Njk1N2Q4OTVkMzM3YzJlMTQ0MmI3Y2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0YzY4NzJhNzk0ZDYxZjdhYzJiZjQ0ZDExYjI3MDFjN2U0OGM4NDU1ZmNlYzA1ZWZjMmUwYmNmNDQ2N2JkYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgxMzI0NmVmOTBkMmEyMDEzYjQ2ODkyNDM3NjkyMTk1MzZjMGJlN2UyNGI4ZjNhOWY5NTgyZjVhZjI4MmY0MTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdmMDBjMmViNjRiNGQ4NTI1NzI4NzgzZjM1MmM4ZWE3NTIzMjYyNTY1ZjVhZTVmYTkyNjY0MWE4Y2U3ZGQyMDQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_608d2849f537475bad04c0326646f077",
+      "statement": "The pane's last report lives in a JSON state file per pane id under ~/.vibe/mistty-hub/mistty-tmux/, the pane id made filename-safe, because each hook call is a fresh process.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-tmux/hooks/tmux_state.py#L57-L71",
+          "version": "repo-lines-v1:sha256:a650bf1ac345b605a0c1e0ca9c6dbb8e1a980351008dcffddd2b4b06efc01358:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5ZGM1NGMzM2NjOTY2YzIyOWJjYzgwMmQ3MmYxMGM1NmY3YjhkODNjMTU0NTk0Yjc5NTY2M2JhNmRjNDM5NGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYxYzJhMzc3YTE4OGRlZWU4NmRiNjE2ODhmNDE0NmVhMzM0YWVlMDIyNGM4MWQ2NDQ0NmJiMWE1YWVhZjEyOGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYzRhN2QxY2M3OTZhYmEzZTQ2NzIzMzI3ZjUxN2U5ZjgxMTk4MmQyNTBmMDcwMjk4NmU0YjU3NjRhZDk1ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNmNDQxNmQ5YTQ1ZGJjYTM2MWViYzFlNzYwOWY1NWE4NjAyY2FmNTkwMmJkNDFhOWI0YjczYzgzODliMWYyNzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_08dc4a0735c34757bddb17751b064930",
+      "statement": "A pane-border-format in ~/.tmux.conf shows the state on the border through the @mistty_state pane option.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-tmux/README.md#L9-L12",
+          "version": "repo-lines-v1:sha256:b292ab046e708c020050809631a6feaa8843d96bf1c8d79814a2c0f1720e1069:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzliZGQ2NTFhNmY1YWM1N2RmZTZmOGVkODQwMmJkODFkNjVkZWU2YjY0ZmJjZmIzNGFmOWI1ZWIzYjU1ZjgxMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWNiYzA2Y2U1YmZkZGNiYzYwY2Y1ZDRiYmEzNzMxNDc1ZjkzYWYxOWJiYTc1ZmFiOGEwNzg1NTI0ODgwZmNmNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmI1YTI3OGEwNTJmNTUyMzBkYWVmNTMxMjVmZWUxMjM2MGIzODZhMjg2MjdhMTU5NDMwYmMwZjdhNjI1MDdlZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzQ5ODM3MjQ0NGY5OTc5YWE1MGE0MTBmNjk5MDE1NWVmYTNiYjQzNmRhNjkwMTNjNzJhNTQxOTU4YzZiNzYyOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_5a3c7b2761bd4544b40d938a8ef9b2ca",
+      "statement": "mistty-tmux ships a worked EXAMPLES.md demo where the pane border and the @mistty_state pane option read working mid-turn and idle after the answer, polled live around a prompt.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-tmux/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:7633d9e465c02de1be623ddddf5f5063d36e413eeb24bd593b153e1694d45004"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}

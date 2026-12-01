@@ -1,0 +1,1 @@
+Report the gate mode the mistty-gates hook enforces for this session's folder: the mode, off when no mode is set, unknown before the first turn wrote the session folder. Read-only: only the user changes the mode, with mistty-gov in their own terminal.

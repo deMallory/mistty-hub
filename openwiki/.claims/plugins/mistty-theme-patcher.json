@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7038456336805186ceae2d50247ef1cf88ac10ec15256ede0c64896b8c3783a2",
+  "claims": [
+    {
+      "id": "claim_4ba2bb93d35c4c81a8b064250efdde4e",
+      "statement": "Four themes ship as specs in themes.json, al-paper, al-pit, amber and amber-dark, each 19 colors plus a dark flag.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-theme-patcher/lib/themes.json",
+          "version": "repo-file-v1:sha256:717139ce77b0860ee4ebdadce1fbda0aceba900919264af71b4ab2068eb9cd35"
+        }
+      ]
+    },
+    {
+      "id": "claim_79dc54b6b0fd4b889e03a41110325dc3",
+      "statement": "The patch overwrites a built-in theme row in vibe-rs, pads the new name with U+0001 to the victim's exact byte length so renames are length-preserving, re-signs ad hoc on macOS, and launch-checks.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-theme-patcher/README.md#L5-L6",
+          "version": "repo-lines-v1:sha256:f8ac0ddeb80d6cf923dde6b9b0af3aa01b2cb583c49edec6526b32e2ecb3768c:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDVjNGI1ODkyNDdlNzdkNzExNjJkYjZlN2Y3OGFlNzlkYjJlMDJhNmE5NTk3ZmQ1NDU4ODc0NDg3ZTJmMTdjMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWZjMWIyNTA3YmFkMzhmZTIwNTY5NDQyZjA5N2ZhMzMxZTM2NThmNDk0YjcyNzEyMDNhMTVkY2VhNTBlOGQ5ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTU5OTE4MzljNDk4ZWE2ZTc3MjA0YTgxMGM3YzE0ODcxOGQ0YWI3YmRlNDMyNTk1OWE5MTAzZWE2MjhiMTU0NCJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-theme-patcher/lib/patcher.py#L1-L20",
+          "version": "repo-lines-v1:sha256:07a464e908cf55676b24ea6a88ed2b076a93e2cd99f4002d0b18928a0e07247b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2ODJjYmRiNGM4YjA3NTE4YmY0ODZjNTg5OTBmYzM5MTc4M2FhMjBhOTE2YmZiMjdhZDIxMWViMWQ1YzM2NDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1YzE4ZTdkNzhhNTJhODgxYzZkMWVjNzExMzRjNjllMDE5Yjk2NTc4MmQ3ZDA3MGE5ZGMwODI5M2UyMTdjYWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVjNTJjM2QxZjI5MTZhZDIyZWZiM2IwYzU3ODY3MmNiY2U0MWYzNjc1NDEzOWMyODg0ZmFiYTYyNGMyOWFkNjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_787a9b1cd53a48328fd5157e57d01906",
+      "statement": "Three MCP tools back the picker under mcp_theme_patcher, and restore_themes returns the stock binary.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-theme-patcher/README.md#L8-L9",
+          "version": "repo-lines-v1:sha256:c4cb98238aee8ba8794980b60d607416b90a9a22f210dcf0dd4d758cfa2d34e1:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZiZGFhNWRjNDljYjcxZDRhNmI0ZGUzZjFhN2FjMzE5YjIzNWQzZjA4MmEyZDQ2YzRlMmVlZmIwNzNhNmRjMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjgyZjZiMDYwYmM2ZTcyMDkzZGJjMDMzZjZmZDg3YTJmZWUxMzZkOWM2MjEzODViZWIwY2UwZWYyYzI1NDVlMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmUxODljNzA0MjM2ZTIyYTZkNDI5NjE3YTRiNjQ0MzZkYThjYTE5ODBhZmE5NWUzMzA0ZWIyOTg2MDRlOWNkMSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2305bb654f6845778041a0b21d184162",
+      "statement": "The picker is a user-invocable skill, /patch-theme, that opens a modal over the bundled themes.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-theme-patcher/skills/patch-theme/SKILL.md#L1-L5",
+          "version": "repo-lines-v1:sha256:c8cba1618ca9b1a01e737bffcfa4e3fc84c8827c8f00315f5fbf99c960cc4c0a:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUyZDcxMTEwM2Q1MGE0Mzc4MzBjNmZiY2QwNGZiNGJhYjQ5YTBmODJmNmQyNmQxYzc5MWM2ZTg0ODhkZDA5MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUyZDcxMTEwM2Q1MGE0Mzc4MzBjNmZiY2QwNGZiNGJhYjQ5YTBmODJmNmQyNmQxYzc5MWM2ZTg0ODhkZDA5MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2I3NjgzZTU4MjBlMmE3YTEzMTRmOWY1MzJhYzA0MmE2NGUwNmQzZDcwOGQ4MWRkOGY5NWViYjMwYTNkYWQ4MSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e0650fe433674682a2bc2f6cba55dff9",
+      "statement": "The patch must run again after any Vibe update, which reinstalls the stock binary, and Vibe restarts afterwards so colors repaint.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-theme-patcher/lib/patcher.py#L17-L19",
+          "version": "repo-lines-v1:sha256:9426442925a0f281b2c00803dac0e8262ab37a9f90985370c6755200169a5ef9:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzYyMGJiNWMyOTc2ZTUyYmQ3NTI0OTRjNGFjOTA0OTk2MGNjOWVkNTgyYjQwZGVmODI3NzEzNzFlYWJjZjY4OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTg3MWYzZmExYjQ0NWQ3NTgyOWRmYzA1NzRiMzBhMDg1ODE2ODBkZDRlMDUwM2UzZjNhN2ZlMmMzZjdkMzE2OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTBiYWRiODQwZDgxNjVlNGQxZTM3ODlkOWQ3NWE2Y2E5ODc2MWYxNmQwMjY1MDI2ZTBmMThiMjkzZmRkYTYxOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d28346d1cc6d48d7a528c71190c082e3",
+      "statement": "mistty-theme-patcher ships a documented EXAMPLES.md flow, deliberately not run live, walking the modal theme pick, the 96-byte length-preserving theme row swap, the re-sign and the restore path.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-theme-patcher/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:b3c770a1443420e5cc489df374056bea3defba30171a8438670fa306078c3733"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}

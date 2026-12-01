@@ -1,0 +1,35 @@
+{
+  "state": null,
+  "input": [
+    { "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } },
+    { "method": "notifications/initialized" },
+    { "id": 2, "method": "tools/list" }
+  ],
+  "expect": {
+    "exit_code": 0,
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": { "tools": {} },
+          "serverInfo": { "name": "mistty-gates", "version": "0.1.0" }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "tools": [
+            {
+              "name": "mistty_mode",
+              "description": "Report the gate mode the mistty-gates hook enforces for this session's folder: the mode, off when no mode is set, unknown before the first turn wrote the session folder. Read-only: only the user changes the mode, with mistty-gov in their own terminal.",
+              "inputSchema": { "type": "object", "properties": {} }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

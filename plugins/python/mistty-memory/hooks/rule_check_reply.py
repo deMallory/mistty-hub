@@ -1,0 +1,44 @@
+"""rule-check-reply: send the turn back when the final reply breaks a checked rule.
+
+Runs on post_agent. In a subagent (parent_session_id set) it allows at once,
+per AGENTS.md: a retry there replaces the report the parent receives. In a
+main session a breaking reply gets the post_agent retry, with a reason naming
+the rule's subject and statement.
+
+A broken check must never block a turn: every error exits 0 with no output.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import traceback
+
+# Vibe digests the installed folder; a __pycache__ written into it breaks the pin.
+sys.dont_write_bytecode = True
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+
+from rule_check import breaking_reply, reason_for  # noqa: E402
+from vibe_hook import parent_session_id, project_dir, read_event, respond  # noqa: E402
+
+
+def main() -> None:
+    event = read_event()
+    if event.get("hook_event_name") != "post_agent" or parent_session_id(event):
+        return
+    reply = event.get("response_text")
+    cwd = project_dir(event)
+    if not isinstance(reply, str) or cwd is None:
+        return
+    broken = breaking_reply(cwd, reply)
+    if broken:
+        respond({"decision": "deny", "reason": reason_for(broken)})
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:  # noqa: BLE001 - a rule check must never fail a turn
+        traceback.print_exc(file=sys.stderr)

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:c83bba4c2210cfac7c6b1b923ef3f4914a1444260b02da5689b9106f4ee3320b",
+  "claims": [
+    {
+      "id": "claim_638e709cf75148ebbeb21e90c8e9caa9",
+      "statement": "The pre_agent hook maps a child session to its root so the child's decision lines land in the root's store, and hands a root session the undo prompts of every line the user reversed, once each; a broken hook never blocks a turn.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-decisions/hooks/decisions_turn.py",
+          "version": "repo-file-v1:sha256:82642cf4e227bcb7d909194182b6f73c2e56faf844e4b90c2c6c810100282b6e"
+        }
+      ]
+    },
+    {
+      "id": "claim_cc266fa929164bbf911a2d10ed2082b9",
+      "statement": "Vibe starts one decisions stdio MCP server per session and the model logs a line through the mcp_decisions.decision_log tool, the server reading the session id off the PLUGIN_DATA path convention.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-decisions/mcp.json",
+          "version": "repo-file-v1:sha256:785c6f3073d425af96fd5da06f5307888e307329a288337866f73c1250cbc28b"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-decisions/mcp/server.py#L1-L8",
+          "version": "repo-lines-v1:sha256:ab9f9e1567238ecd09c0cae140ffad50a4be8cc8934d0502cfc4bdfc796f47e6:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWU4MDcxOTlkMjk5NTYxOWViMTE2YjU2N2ZlMjEwYTIxN2EzNDk0NmMyZDUwYzNjMDg4ZDU4ZGQ2ZTkzN2FiNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGRhZDM0MjljMDNkNGYwMmEyMTgyN2YyNjYxZmNkYWJkOTRiMDRlNTlhMmY1M2FkODBjODQ3Mjc0NmMxYTAwOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_5c949ac5218b487eabe326f3c5d81489",
+      "statement": "Each root session holds one JSON store under ~/.vibe/mistty-hub/decisions/, each line carrying a verdict of open, ratified or reversed; writes queue on an exclusive lock file and land through an atomic .tmp replace.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-decisions/lib/decision_store.py#L102-L128",
+          "version": "repo-lines-v1:sha256:2fa1b5e9abef84f060bc3d2961c6d48a1f87b8aa81d0e6756d53fc6c7afef014:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3ZjYzNmYwNmJiNWIwODZjOTRjNzA2NTE5MzI1YWM0ODY5YmUzOGUwYTM2MWUyZDNkMzM3NGU4YmJhYTQwOWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyMTk2ZWIxOWI5NTAxMTAxY2UzMjYzY2Y5ODYxNzIyZTQ1OGQ4NjRjODMyYTg0MjY3OWM0Y2YxM2QxNTk0Y2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlhZWNjOTNkZTc3NGViYWNlMTE1NTI2MjkwNDA3YzgzOTI2ZDhjZjJkMGI0MGYwNjQ5ZTNjNjY2OWNmYjc4NjkifQ"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-decisions/lib/decision_store.py#L44-L79",
+          "version": "repo-lines-v1:sha256:7bf47691efaf5d226ebe260911ea9a944cfd7567a7553562d3a5d150463f93b5:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2ZmJhZTBiOTFkNDRmYzBkNDlmNWRlNjkxZGE2ZmM0MzFmMjYwMTM0YmY3MzFlMGUyMWY3NjQ4MDk0MzM0Y2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY4MzNmNDE2OTE0ZDM1Mjg0NTA0ZDgyNWFhNTlkZjgwYTkwNWVjMjU5MGY1OTViNzQ4ODI5MGRhYTgzZDE0YTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc0YWRlMTkxM2ZlYmEyMTMwMTFkMzU4Zjg1Nzg0NWY2ZmM5Yjc4MjQ2ODdkNGVjMWQ5YWQ0YzZiNjAwMDYyYjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4eaa6f97dfea45f098848eca1a3e7d48",
+      "statement": "You settle lines from your own terminal with the decisions CLI: list, ratify and reverse, and a reversed line's undo request reaches the session with your next message.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-decisions/README.md#L5-L5",
+          "version": "repo-lines-v1:sha256:4a70a1fbe13ece29cbf1efa791c99d80fbfdc2139158363bc5d0c74cd71bb12f:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGE3MGExZmJlMTNlY2UyOWNiZjFlZmE3OTFjOTlkODBmYmZkYzIxMzkxNTgzNjNiYzVkMGM3NGNkNzFiYjEyZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGE3MGExZmJlMTNlY2UyOWNiZjFlZmE3OTFjOTlkODBmYmZkYzIxMzkxNTgzNjNiYzVkMGM3NGNkNzFiYjEyZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGY4MjIzZmU2NGUyM2I2NDE1ZDQ0NGE1MmIxMDA5NTYxZTI1NGJhNGE2MDUxMzIzNzQzMjg3Yzg1YWFjZmQyNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzI4MjhjNzAzOGYyYjRkOTA2NmU2YWI0ODIwZGNhYjIxOGVhMjNiZDYzNWVmMDQwZjVhY2U3ZDc4N2YyYjY5ZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c5ef0062483c47c5a8e57ba80985b4e7",
+      "statement": "The parity test runs the same scenario steps through both twins in identically staged temp homes with fixed timestamps and compares every step's stdout and every file under the two homes byte for byte.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/javascript/mistty-decisions/tests/parity.test.ts#L1-L10",
+          "version": "repo-lines-v1:sha256:55fddd90e1c6e776293e4df2dcd63155ed683bedd66eac58e226af241b81a0c2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2MjZiZDkyYTFjMDZiMTBjZGM1ZjA0YTM2OGMyMWExNWNlNjQzOGRlNzQxN2QzZjA5YWVkMDBiNDM5NmU4YWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY0ZGVjNjZkZDZkZTNjYTI4YzhiMGUxMzJiODk4OTA3OGMzZWZiMjAxY2Q1NWNmNWEzMWEwMDM3NGIyNWY5NTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_95f22afaa45b429b93080225ecfdb097",
+      "statement": "mistty-decisions ships a worked EXAMPLES.md demo in which a session left to pick indentation logs the call through the decision log tool after one prompt line, and the user settles the open line from their own terminal with the CLI's list and ratify commands.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-decisions/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:5a3bf3df954ef4a2e9a94bee4ff7ee5e32692d5348b77b72dedb24c2207cdbad"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}

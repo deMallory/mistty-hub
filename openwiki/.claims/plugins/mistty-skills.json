@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:0d4a5a5529c996e3fe8e962a7519488bcb316974014d793a1e375543789ca43c",
+  "claims": [
+    {
+      "id": "claim_062507f6ed6843ee9a3cf8be53a28751",
+      "statement": "mistty-skills ships eight skills named mistty-skills:<skill> by Vibe, and its manifest declares no hooks and no MCP server.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-skills/README.md#L3-L3",
+          "version": "repo-lines-v1:sha256:e8959d036028acc1f2483f860f01be0235f8f786d72bdc4a4c1aeb911d475f6a:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTg5NTlkMDM2MDI4YWNjMWYyNDgzZjg2MGYwMWJlMDIzNWY4Zjc4NmQ3MmJkYzRhNGMxYWViOTExZDQ3NWY2YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTg5NTlkMDM2MDI4YWNjMWYyNDgzZjg2MGYwMWJlMDIzNWY4Zjc4NmQ3MmJkYzRhNGMxYWViOTExZDQ3NWY2YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjQ0NzI1YTgyYWExMTNkZDViZTBiM2I0NzEwYTExYmVjYWYyYmZmMjFhMjA5ZDViYTc0ZjczM2M2Njg2N2IxZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTM1MzE0ZjEzMThiNTk3ZGVjMmRlNTdmNmIxYTBlZjQzYjgxMzg2NTYzNTY4YmRkYjIxMjM2MzFlM2ZhOWE0YyJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-skills/plugin.json",
+          "version": "repo-file-v1:sha256:69c05bb87b23264dad0005303c5b6b5e3fe744fbcfb3f4ca2785d1d39aab8ade"
+        }
+      ]
+    },
+    {
+      "id": "claim_963a5dbe2c734cf8bf4a1c135a70b9b8",
+      "statement": "pr-rust-lesson pitches its lesson at RUST_LEVEL, beginner, intermediate or advanced, read from the repo's AGENTS.md, and defaults to beginner.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-skills/README.md#L5-L5",
+          "version": "repo-lines-v1:sha256:070d5ca497cddab905e400a942802b616b48cdaa57e778bcc7e1ad33ca2a961d:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDcwZDVjYTQ5N2NkZGFiOTA1ZTQwMGE5NDI4MDJiNjE2YjQ4Y2RhYTU3ZTc3OGJjYzdlMWFkMzNjYTJhOTYxZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDcwZDVjYTQ5N2NkZGFiOTA1ZTQwMGE5NDI4MDJiNjE2YjQ4Y2RhYTU3ZTc3OGJjYzdlMWFkMzNjYTJhOTYxZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTFhYjgzN2ZhMGE0MGVkZTNkOGZmOTcxZjgwNzQxZTg1ZmNkMWY2MzdjOGVjODdhMDNiNTdkMjU4OTc3MmUxYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmIyMmY4NWI5NThjZjlhNGRlMTM4MzIxM2ExYWM3NTM2ZDkyNDJiNWZkYzdkNWUyMmNmNGY1NmE4ZTQ5NGEzNiJ9"
+        },
+        {
+          "resource": "repo://plugins/python/mistty-skills/skills/pr-rust-lesson/SKILL.md#L1-L6",
+          "version": "repo-lines-v1:sha256:c23a3b309b1a2647ae5b08d66b5760d58a4ede51a3a6d987c1f49b0d2e76db16:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUyZDcxMTEwM2Q1MGE0Mzc4MzBjNmZiY2QwNGZiNGJhYjQ5YTBmODJmNmQyNmQxYzc5MWM2ZTg0ODhkZDA5MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDQ0Y2I4MTNmNmRhMGNkYzc1OWM1OTI0MzJlZTZjMTVlYjE4NDg1MDZlZjJiMGEwZWI0ZDc4YTlkNjdlZDUzZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_355450e2a3e94a33afe2ce403027528e",
+      "statement": "Each skill is one folder under skills/<skill>/SKILL.md holding its own description and instructions, the standard Vibe plugin skill layout.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-skills/skills/write-design-doc/SKILL.md#L1-L4",
+          "version": "repo-lines-v1:sha256:c916d0771b852420886d9fc5b82e10259787f6f04ac70c41a1b19f0b33d54298:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUyZDcxMTEwM2Q1MGE0Mzc4MzBjNmZiY2QwNGZiNGJhYjQ5YTBmODJmNmQyNmQxYzc5MWM2ZTg0ODhkZDA5MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUyZDcxMTEwM2Q1MGE0Mzc4MzBjNmZiY2QwNGZiNGJhYjQ5YTBmODJmNmQyNmQxYzc5MWM2ZTg0ODhkZDA5MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjhkZTBhN2M2NTQxZTI5OGMxMGRjMjBkOGQ2MWU2YTU3MTU0NGQxZGM0NjViYjAxNWQ0MzJjYmJkYTMzOTM0YiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_f6f5ed10c3ee49d48dff205383ea0381",
+      "statement": "mistty-skills ships a worked EXAMPLES.md demo where a Python style review loads the python-style skill first and every finding maps to a rule in the loaded skill.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/mistty-skills/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:752304ee3713890057a4ca4961aec27f8d6171c8533aacbb0a66fa67f517e43a"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}

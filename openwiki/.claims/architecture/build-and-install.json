@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:46c7c7de43e964ad54325f59c5492c1d7ba531397e7d2fa79689633a030336e8",
+  "claims": [
+    {
+      "id": "claim_05f7a62320a24501adc7500974cba896",
+      "statement": "build.py vendors shared/<lang>/ into each hooked plugin's _shared/ and checks manifests, hooks.toml, and the javascript-twin rule, exiting 1 on any problem.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/build.py#L126-L141",
+          "version": "repo-lines-v1:sha256:c1496f7139519c19614569968e66b0ec23eef950a49a5d00e3858f3eceffe1b5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0YTNhOTJmNjliZDQ0YzE3ZTc2MzkwNzBmMTM4MTkzMTU5MjdiZmYwNmJhYTViOGI3YmQwZjk1NjFkMmZmZDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkMzJjYWEzM2ZlZjgyYzllYmE2ODdiZjE3MDc4NTY3OWI5ZmE0MWE4NGJjMTIxY2MyMWVmMjIzYmVjZWI5N2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiNDY4YWQwYWJkNWRmODYyMGJiOTRiZGZmZTg1ZjQyMTEwZWNkYThhZjc2NGE0ZDVjM2JhMDZiYWE1Zjc3M2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4MTc4YzkyYTk5M2Q5NWRkOGYwNjUzMjc0OGI3ZWY3ZGY1YTk0MmJiMzJmMjY2YTVkNTI0NGQ0MzUwNWYzOTEifQ"
+        },
+        {
+          "resource": "repo://scripts/build.py#L353-L371",
+          "version": "repo-lines-v1:sha256:eadd8136e2bf89d94a68dbf4f59942d8a3f7b5a003a7ebb415c9ffcaa49f2620:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyYThkNzNiMGYwNTcyOTA5NDE2ODQ1M2ViYzgyOTJlYzQ4OTg5NDgxYzk0YjkzMjcxNzg5OTM4ODM2NjIxNjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkyOGE4ZDlkODJmZmM4MmYyZTUyNzBkZTlhMGIxMmE4NTI5ZDNhZTRkZGYxZDNlZjczOWJjZWVhOWJmMGNlOTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImExYTFiMWJlMjBmZWM2MzI4NmI1NDZhMDcwMWFhMzRmZWZhNmRjZWFlYTFkMTVhYTRhMjQ0MzY2OTBhZmNhZTQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5820e2e17093463bb5ff6df9c3ca932e",
+      "statement": "install.py copies or symlinks plugins into $VIBE_HOME/plugins/<name>, runs the build first, and tells the user to start a new session because hooks bind at session start.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/install.py#L168-L180",
+          "version": "repo-lines-v1:sha256:a546556b540423fc234735ecf624b51ac34c951f136b722a66c6e4f999e1e7c1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmNzM3NGVmMTMxMGFkZjZmMGY4NGJkMDY5YTNiZDM3YjBlZDI2OWVlMTIxNDFhMThjM2Y1MDhhYmI3OWNiNGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2MjMzYjNmZmVhMzJhMjNkZjUzMDY1MzQzNDhmMmRlZTc3NmE1YTZmNzRmYjUzMzE3NWRkYzUzOWE4ZmU0NjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiNzYxOTIyOWE1MWMyZmE1MDcwZGY4ZjY4ZGJjMTg2N2ExNDExNTJlNzQ4NjJhYjZmNzYwYTczMWVhM2UwZTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNkNDEzNDBjYzIzOWExNTljZTliNjAyMmU5ZjYzMjI4MzJlMmVhZDc2Y2FlOWU0NzU0ZDIxMGViOGZiNmQ1ZTgifQ"
+        },
+        {
+          "resource": "repo://scripts/install.py#L9-L18",
+          "version": "repo-lines-v1:sha256:59e942e6c4f6f7c0264784b7025c6ce66e13a5ae3aaa8d36404a4db4dc3470dd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwMjAxNDRhMzc4NGY4ZmJhNjFiNGNjMmI5YWVmNzliNTg3NTZjMGI4ZGI0NTcxNDBmZTkxNTA2NDNhNTczYTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmN2E4ZmRjYjVjNjRkOTdkYzJmZTZjZDY0OGZiYjI5ZWMzNTM1NDU0YzA3MGZkNDJiNTY5MzY2YmM0MmI1YzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdjN2Y2YmViMzMwNjVjZTgxMDQxZTUxNzY0NDhkNWYzN2Y2MDZhMWQ4ZjU2ODY2MGU0ZTViZTM2NDBjYjY1NGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ5MjYwMTVlMzE5ZTE3ZjhhNDhmOTJlMTIzOTQxZmE3OGE0YjIxNjAzNTU0MjdlMzY3NWM4NGRlMTFkZWE3OWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_be9d99cfd0d44ff1bacb3f137e9e6ec2",
+      "statement": "install.py runs a plugin's bin/post-install.sh once after copying, with the same VIBE_HOME; a failure warns and does not fail the install.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/install.py#L90-L107",
+          "version": "repo-lines-v1:sha256:9bfd8e2588f1b69525d35adfd87d820eaba9c21af4729b025fc9268780d4af83:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM1ZGNjNDZkNTcwYjc1MGY4OTY0NDNjZjVlOWRlMWI1N2RhNjg0Yjc5MTA0MDU5ZmI3NzhlM2NhOTNkMmVlNDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYxOTVjZTczMDM2NDdiMTY4NTA1ZGUyYjRjN2VlNTQzZmNiOGQ3NGQ3ZmVkNmQ5NzcwYjdmYzE0Y2VmOWI3ODgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMzNmRjMzA1MGI5ZDIwMzc1MzI3YmJiMzkyYTBhODY2N2U4NmI0YTY4NzA0MmNmOTNmZmQ2NjIzNzk3OGRkNmQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f46e7de4ae87420cbd4f5f18be950372",
+      "statement": "check_layering in build.py walks every TypeScript file of a javascript twin and fails an import that reaches up the module layers or leaves the plugin.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/build.py#L314-L352",
+          "version": "repo-lines-v1:sha256:e18bd67c856b54ca5f1eed407410c16cd998249fd5ef73130527980745b39689:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM1NzAyMTRmYjk1ZTQwZDRlOTU4NDViMWMzZWI0YWI4M2Y1MWQ3OTVjNjRhZjczY2JiNTkyZWJiMjMzM2VmYzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkyOGE4ZDlkODJmZmM4MmYyZTUyNzBkZTlhMGIxMmE4NTI5ZDNhZTRkZGYxZDNlZjczOWJjZWVhOWJmMGNlOTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU2ZjdiYWI3M2FiNTk0YjA2MGIzZmY4YzViOWI5OGE3YjVkMTQ0NTZiNWIwMDczYmUzOTJlMWM2MzBmMDgzOWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ed442104d84c4215aabe840122f655dc",
+      "statement": "install.sh passes named installs through to scripts/install.py and offers a numbered menu with no arguments",
+      "evidence": [
+        {
+          "resource": "repo://install.sh",
+          "version": "repo-file-v1:sha256:7c8335c608f4947a86b3bfc83bbb7d7c6bc9a3734bd50b560a7dfa5dc3001b99"
+        }
+      ]
+    },
+    {
+      "id": "claim_cca3206a764c489d9c975a4c037d48ae",
+      "statement": "installer/ is the npm package mistty-hub with bin dist/cli.js, node >=22, zero runtime deps and a committed lockfile",
+      "evidence": [
+        {
+          "resource": "repo://installer/package.json",
+          "version": "repo-file-v1:sha256:5a3ab24f48454101d0cedd059f9363f8d97283193d712f6e62a2634b90d6984d"
+        }
+      ]
+    },
+    {
+      "id": "claim_6d15eab33ce643519025d24ea90896d1",
+      "statement": "the installer resolves the hub by walking up from cwd, then falls back to the plugins/ tree bundled by scripts/sync-plugins.mjs on prepack",
+      "evidence": [
+        {
+          "resource": "repo://installer/scripts/sync-plugins.mjs",
+          "version": "repo-file-v1:sha256:5ae40d8a7eb97bd91b1ce1480d55898539a76e90fc749572705f1b12d748a498"
+        },
+        {
+          "resource": "repo://installer/src/lib/add.ts",
+          "version": "repo-file-v1:sha256:6911cc8ad3a004caeee169bdf0264f3b10af02da3b88eacd21eeb309945757b6"
+        }
+      ]
+    },
+    {
+      "id": "claim_38733c348f064861a7e249fcb2345649",
+      "statement": "CI runs scripts/build.py and npm ci + npm test in installer/ on pull requests",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:8760ce10981deae6db797fd5061f4d4fbd999b00ded837a118ab4aa13102f8b6"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-28T18:36:13.449Z"
+  }
+}

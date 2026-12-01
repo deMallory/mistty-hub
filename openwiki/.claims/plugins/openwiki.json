@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:409e861d99a434a79486cedb5bc3fc4dc555fca6bd85e5c0f3b93e0ed713b0cd",
+  "claims": [
+    {
+      "id": "claim_84c66d3da3ef4a8da51fa7668de70176",
+      "statement": "The openwiki plugin binds no hooks and wraps the OpenWiki CLI as a stdio MCP server exposing retrieval tools (search, read, list workspaces, list wikis) and page-lifecycle tools (begin, submit_plan, next_page, inspect_page_claims, submit_page, finish).",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/openwiki/README.md#L3-L3",
+          "version": "repo-lines-v1:sha256:0c136dd53efb2fff53df557ab757e1623ce08d6af6bc36b0c30e9c139fb31b03:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGMxMzZkZDUzZWZiMmZmZjUzZGY1NTdhYjc1N2UxNjIzY2UwOGQ2YWY2YmMzNmIwYzMwZTljMTM5ZmIzMWIwMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGMxMzZkZDUzZWZiMmZmZjUzZGY1NTdhYjc1N2UxNjIzY2UwOGQ2YWY2YmMzNmIwYzMwZTljMTM5ZmIzMWIwMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2MwZmVlNjNmZDEyYmFhNjM2NDExNDk2MzdmZGRlNmFiNGZhMmM5YzhiZGUyMDlkMWI1MjM5MWVkNzVlNTFhYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDg3MGUwOWU5NDFmY2I1ZTdlNWNlMDI3ZjBmMjU0ZDRmM2M0NTExYzNkZTdlMzhkYTMzZThhYzlhMGI3Zjk1MyJ9"
+        },
+        {
+          "resource": "repo://plugins/python/openwiki/mcp.json",
+          "version": "repo-file-v1:sha256:e83aa1db6e0da7bc094b94ad6c157a5fd2ffaae020f421e60f0083ff20af623f"
+        }
+      ]
+    },
+    {
+      "id": "claim_d87c5e02623c49439e49b557f0fb24e8",
+      "statement": "Install pins openwiki@0.9.0 into ~/.vibe/mistty-hub/openwiki/pkg through bin/post-install.sh calling bin/warm.sh, and mcp/run.sh starts the pinned binary so the first session start beats Vibe's 10-second MCP startup timeout; a cold cache falls back to npx.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/openwiki/README.md#L5-L5",
+          "version": "repo-lines-v1:sha256:e78931833c5e44a4cbe20cfc9ec33bea438e06a0c862bbbc7c53d2aba032c382:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTc4OTMxODMzYzVlNDRhNGNiZTIwY2ZjOWVjMzNiZWE0MzhlMDZhMGM4NjJiYmJjN2M1M2QyYWJhMDMyYzM4MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTc4OTMxODMzYzVlNDRhNGNiZTIwY2ZjOWVjMzNiZWE0MzhlMDZhMGM4NjJiYmJjN2M1M2QyYWJhMDMyYzM4MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzliMTcyMzEzMDk1OTU4ZGMzMTU0MzY1ZjIzM2M2NDBkOTRiNGE2OWRhMGVkMTJhZTVjZjc5ODNjM2M4MDYwNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmU1N2I0NDA1NjZkMmM1N2ZiMzFiMWNiZTI3NjFjNmEzMmZjYWExYmI2MDZiMDU0MWEzZDEyMDhkMDEwZmQ0ZiJ9"
+        },
+        {
+          "resource": "repo://plugins/python/openwiki/mcp/run.sh",
+          "version": "repo-file-v1:sha256:f3cc59b60712a50736c9af13fe73f33de69d4f4cd50706a7c8fd86888650248c"
+        }
+      ]
+    },
+    {
+      "id": "claim_1c9a925b57d84d80a8304e311c74db16",
+      "statement": "Both run.sh and warm.sh find Node 22.22 or newer themselves, probing nvm, volta, mise and homebrew in turn, because Vibe spawns MCP servers with a minimal PATH.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/openwiki/bin/warm.sh#L1-L26",
+          "version": "repo-lines-v1:sha256:9593ac759a1eb69016e70e1a89d1d80a31c01b3c4b81db6872f75343bf4886c7:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4MDc2ZDNkMjhkMjFlMDIwMTJiMjBlYWY3ZGJmNzU0MDlhNjI3NzEzNDQzOTAyNWYyODJlMzY4ZTMzMDVhYmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQwMTc4NzIzMDZkN2YzZTYwMmIxNzI3OTEzOTk2OTJmNTc3NjkzYzJhNDM1OWU2NmJjYmMxODM5M2Q2ZjQxYTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6bd8960a3b7d42c58c6c369e19489da2",
+      "statement": "All OpenWiki state, credentials, config, the pinned install and the npm cache, lives under ~/.vibe/mistty-hub/openwiki, and the wiki itself is Markdown committed under openwiki/ in the repository.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/openwiki/README.md#L9-L9",
+          "version": "repo-lines-v1:sha256:27989e3408177d250d3f3cca84e3da4539be0e9f4cd84c39516837ba4b6aaab8:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjc5ODllMzQwODE3N2QyNTBkM2YzY2NhODRlM2RhNDUzOWJlMGU5ZjRjZDg0YzM5NTE2ODM3YmE0YjZhYWFiOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjc5ODllMzQwODE3N2QyNTBkM2YzY2NhODRlM2RhNDUzOWJlMGU5ZjRjZDg0YzM5NTE2ODM3YmE0YjZhYWFiOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmU1N2I0NDA1NjZkMmM1N2ZiMzFiMWNiZTI3NjFjNmEzMmZjYWExYmI2MDZiMDU0MWEzZDEyMDhkMDEwZmQ0ZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTQ0MjEwZWViOGEwMGNkY2MyY2Q2YmNlZmU0ZDJkYWRiYzVkZWM0Zjg4NWM3MGI1MmRlZjhhZDE5NGM2Y2YyNiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7580c85e8d40411eab85572f6d05579a",
+      "statement": "The hub's AGENTS.md carries the standing OpenWiki rules: retrieval just-in-time, never enumerating wikis at task start, and never hand-editing generated pages.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L43-L58",
+          "version": "repo-lines-v1:sha256:3f65427f27766385406120665601b3866f854937467101977cfcd5ab695bd575:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmMTgwZjljMTI2OTAzYmNjMzMxYWE5NTQ1NmU0OTQ0NGE3ZDRkMDExZThhMmE4M2Y1ZGM4NzAyMzkxODEyZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5Zjc4NzE0ODkzYWE3Nzk0MmNlYTFjNGEyZTAyMzFkYmI3ZmEyYTQxYTcwYzgxNDYwYTNjNjc1NjJkYTNhYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNlZjVmOGM3ZjI4ZmYwOWZmYzE0NGFkY2M5ZjNlZTM0OTY4ZmUwY2RlNTFmOTc0YzM4MzY5YjRhZTg0ZDUxMzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6a63bb97a6244840aa9f9d7feb4085e7",
+      "statement": "The openwiki plugin ships a worked EXAMPLES.md demo where a wiki search for the gates edit refusal goes through the plugin's MCP server and the answer cites the page it read.",
+      "evidence": [
+        {
+          "resource": "repo://plugins/python/openwiki/EXAMPLES.md",
+          "version": "repo-file-v1:sha256:920668387586bbde066ad482f09f77716bd3e78a614f73a3d64cb8ee38d4bc8d"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-27T10:20:51.817Z"
+  }
+}
