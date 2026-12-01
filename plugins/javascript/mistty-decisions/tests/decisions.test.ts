@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { EVIDENCE_MAX, FIELD_MAX, MAX_LINES, SUMMARY_MAX, VIEW_OPEN_MAX, VIEW_SETTLED_MAX } from '../constants/store.ts';
-import { OPEN, RATIFIED, UNDO_ASKED, UNDO_PENDING } from '../constants/verdicts.ts';
+import { OPEN, RATIFIED, REVERSED, UNDO_ASKED, UNDO_NONE, UNDO_PENDING } from '../constants/verdicts.ts';
 import {
   appendLine,
   checkArgs,
@@ -35,6 +35,7 @@ import {
 } from '../lib/decision-store.ts';
 import { safeId } from '../utils/safe-id.ts';
 import type { DecisionLine, Store } from '../types/store.ts';
+import * as store from '../lib/decision-store.ts';
 
 const ARGS = { kind: 'direction', summary: 'Keep the parser in one module.' };
 const NOW = '2026-11-26T10:00:00.000000+00:00';
@@ -301,6 +302,33 @@ test('takeUndoPrompts on a missing store is empty', () => {
   } finally {
     cleanup();
   }
+});
+
+test('ratifyLine on a reversed line clears the undo state, so one ratify fixes a wrong reverse', () => {
+  const found = line('D1', REVERSED);
+
+  found.undo_state = UNDO_PENDING;
+  ratifyLine(found, 'fixed', () => NOW);
+  assert.equal(found.verdict, RATIFIED);
+  assert.equal(found.undo_state, UNDO_NONE);
+  assert.equal(found.verdict_note, 'fixed');
+});
+
+/** resolveLine lands with the source change; read through the namespace so this file still runs red. */
+type Resolved = { line: DecisionLine | null; ambiguous: string[] };
+const resolveLine = (s: Store, id: string): Resolved =>
+  (store as unknown as { resolveLine: (s: Store, id: string) => Resolved }).resolveLine(s, id);
+
+test('resolveLine takes an exact id, a unique prefix capped at 8 chars, and names ambiguous matches', () => {
+  const mk = (id: string): DecisionLine => line(id, OPEN);
+
+  assert.equal(resolveLine({ next_id: 1, lines: [ mk('D20') ] }, 'D20').line?.id, 'D20');
+  assert.equal(resolveLine({ next_id: 1, lines: [ mk('D20') ] }, 'd2').line?.id, 'D20');
+  assert.deepStrictEqual(
+    resolveLine({ next_id: 1, lines: [ mk('D20'), mk('D21') ] }, 'D2'),
+    { line: null, ambiguous: [ 'D20', 'D21' ] },
+  );
+  assert.equal(resolveLine({ next_id: 1, lines: [ mk('D12345678') ] }, 'D12345678').line?.id, 'D12345678');
 });
 
 test('a released lock lets the next process write at once', () => {

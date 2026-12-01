@@ -344,6 +344,35 @@ export const openCount = (store: Store): number =>
 export const findLine = (store: Store, lineId: string): DecisionLine | null =>
   store.lines.find(line => line.id === lineId.toUpperCase()) ?? null;
 
+/** What an id prefix names: the line, or the matched ids when the prefix is ambiguous. */
+export interface ResolvedLine {
+  line: DecisionLine | null;
+  ambiguous: string[];
+}
+
+/**
+ * The line an id prefix names: the exact match, else a unique prefix. The
+ * wanted prefix is capped at 8 chars, the length workers quote. More than one
+ * prefix match returns the matched ids, so the caller refuses instead of
+ * guessing.
+ */
+export const resolveLine = (store: Store, lineId: string): ResolvedLine => {
+  const wanted = lineId.toUpperCase().slice(0, 8);
+  const exact = store.lines.find(line => line.id === wanted) ?? null;
+
+  if (null !== exact) {
+    return { line: exact, ambiguous: [] };
+  }
+
+  const matches = store.lines.filter(line => line.id.startsWith(wanted));
+
+  if (1 === matches.length) {
+    return { line: matches[0] ?? null, ambiguous: [] };
+  }
+
+  return { line: null, ambiguous: matches.map(line => line.id) };
+};
+
 /** The tool's arguments, checked the way 2.x's DecisionLogArgs did. */
 export const checkArgs = (args: unknown): { kind: string; summary: string; evidence: string[]; rejected: string; undo: string } => {
   if (!isRecord(args)) {
@@ -478,11 +507,12 @@ export const view = (store: Store): DecisionLine[] => {
   return [ ...openLines.slice(-VIEW_OPEN_MAX), ...settled.slice(-VIEW_SETTLED_MAX) ];
 };
 
-/** Ratifies a line: the verdict, the note, and when. */
+/** Ratifies a line: the verdict, the note, and when. A reversed line loses its pending undo, so one ratify fixes a wrong reverse. */
 export const ratifyLine = (line: DecisionLine, note: string, now: () => string): void => {
   line.verdict = RATIFIED;
   line.verdict_note = note;
   line.verdict_at = now();
+  line.undo_state = UNDO_NONE;
 };
 
 /**
