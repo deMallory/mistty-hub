@@ -28,7 +28,7 @@ One folder per language, so a reader sees at once which runtime a plugin needs, 
 | Read the project folder from `cwd` in the hook input, never from the process | Hooks run from a read-only copy of the plugin |
 | A rule that must hold goes in `pre_tool` | The model can ignore a `post_agent` retry |
 | In a subagent (`parent_session_id` set), a `post_agent` hook allows at once | A retry there replaces the report the parent receives |
-| State that outlives a session goes in `~/.vibe/mistty-hub/<plugin>/` | Vibe's plugin data folder is per session and per subagent |
+| State that outlives a session goes in `~/.vibe/mistty-hub/<plugin>/` | Since Vibe 3.2.0 `${PLUGIN_DATA}` belongs to the installed plugin (one folder per install path under `~/.vibe/plugin-data`, kept across sessions, restarts and updates), so it cannot carry per-session state; the hub path stays because both twins share it and it survives updates and reinstalls |
 | Run `python3 scripts/build.py` before every commit | CI runs it and fails on a bad manifest |
 | A JavaScript twin's modules layer one way: `types/`, `constants/`, `utils/`, `lib/`, then entries in `hooks/`, `bin/`, `mcp/`; `build.py` fails an import that points the other way | The layers keep a hook replaceable from the outside in, and the check makes CI the guard |
 

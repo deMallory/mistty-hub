@@ -49,12 +49,12 @@ Run `git config core.hooksPath .githooks` (or `scripts/setup-hooks.sh`) once to 
 
 Each folder under `plugins/python/` is a complete Agent Plugins 1.0 package; a plugin rewritten in JavaScript sits under `plugins/javascript/` with the same name. Hooks are stdlib Python and read the project folder from the hook input, because Vibe runs them from a read-only copy of the plugin.
 
-| Vibe 3.1.4 gives a plugin | So the hub |
+| Vibe 3.2.0 gives a plugin | So the hub |
 | --- | --- |
 | A `pre_tool` hook that allows, denies or rewrites, with no ask | Denies until you approve out of band |
 | A `pre_agent` hook that adds context once per message | Injects rules, style and recalled memory there |
 | A `post_agent` hook that retries a turn, 3 times at most | Runs end-of-turn checks there; the model can still ignore a retry |
-| Per-session plugin data | Keeps state that must outlive a session in `~/.vibe/mistty-hub/` |
+| `${PLUGIN_DATA}` bound to the installed plugin since Vibe 3.2.0, not to a session | Keeps state that must outlive a session in `~/.vibe/mistty-hub/`, shared by both twins |
 | No statusline, theme or slash command | Leaves the terminal UI to MISTTy itself |
 
 Code shared between plugins lives in `shared/python/` and `shared/javascript/`. `scripts/build.py` copies each plugin's language tree into the plugin and checks every manifest.
