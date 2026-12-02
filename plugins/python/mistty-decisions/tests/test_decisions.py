@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 from pathlib import Path
@@ -16,8 +17,10 @@ HOOK = PLUGIN / "hooks" / "decisions_turn.py"
 CLI = PLUGIN / "bin" / "decisions.py"
 SHARED = PLUGIN.parents[2] / "shared" / "python"
 sys.path.insert(0, str(PLUGIN / "lib"))
+sys.path.insert(0, str(PLUGIN / "bin"))
 
 import decision_store as ds  # noqa: E402
+import decisions as decisions_cli  # noqa: E402
 
 ARGS = {"kind": "direction", "summary": "Keep the parser in one module."}
 
@@ -53,6 +56,10 @@ class Isolated(unittest.TestCase):
 
     def cli(self, *args: str) -> str:
         return subprocess.run([sys.executable, str(CLI), *args], capture_output=True, text=True, env=self.env()).stdout.strip()
+
+    def cli_in(self, stdin_text: str, *args: str) -> str:
+        return subprocess.run([sys.executable, str(CLI), *args], input=stdin_text, capture_output=True, text=True,
+                              env=self.env()).stdout.strip()
 
 
 class Store(Isolated):
@@ -179,7 +186,7 @@ class Verdicts(Isolated):
         listing = self.cli("list")
         self.assertNotIn("D1", listing)
         self.assertIn("D2 [direction] Two. (model,", listing)
-        self.assertEqual(self.cli("ratify", "all", "fine"), "2 decisions ratified.")
+        self.assertEqual(self.cli_in("", "ratify", "all", "fine"), "2 decisions ratified.")
         self.assertEqual(self.cli("list"), "No open decisions.")
         self.assertIn("D3 [direction] Three.", self.cli("list", "all"))
         self.assertTrue(self.cli("list", "all").endswith("ratified"))
@@ -192,6 +199,83 @@ class Verdicts(Isolated):
     def test_bad_hook_input_passes_silently(self) -> None:
         result = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True, env=self.env())
         self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+
+class OneCommand(Isolated):
+    """MTY-1398: prefix ids, the session column, the undo pair mark, the all confirm."""
+
+    def stage(self, *lines: ds.DecisionLine, next_id: int = 100) -> None:
+        ds.save_store(ds.store_path("root"), ds.DecisionStore(next_id=next_id, lines=list(lines)))
+
+    def line(self, line_id: str, session: str = "root", verdict: str = ds.OPEN, undo_state: str = ds.UNDO_NONE) -> ds.DecisionLine:
+        return ds.DecisionLine(id=line_id, session_id=session, kind="direction", summary=f"Line {line_id}.",
+                               created_at="2026-11-26T10:00:00+00:00", verdict=verdict, undo_state=undo_state)
+
+    def test_list_prints_the_session_beside_an_id_from_another_session(self) -> None:
+        self.stage(self.line("D1"), self.line("D2", session="child-1"))
+        listing = self.cli("--session", "root", "list")
+        self.assertIn("D1 [direction] Line D1.", listing)
+        self.assertIn("D2 child-1 [direction] Line D2.", listing)
+
+    def test_ratify_takes_a_unique_id_prefix(self) -> None:
+        self.stage(self.line("D20"))
+        self.assertEqual(self.cli("--session", "root", "ratify", "D2"), "D20 ratified.")
+
+    def test_reverse_takes_a_unique_id_prefix(self) -> None:
+        self.stage(self.line("D20"))
+        self.assertEqual(self.cli("--session", "root", "reverse", "d2"),
+                         "D20 reversed. The session will be asked to undo it with your next message.")
+
+    def test_an_ambiguous_prefix_is_refused(self) -> None:
+        self.stage(self.line("D20"), self.line("D21"))
+        self.assertEqual(self.cli("--session", "root", "ratify", "D2"), "Ambiguous id D2: D20, D21.")
+        self.assertEqual(self.cli("--session", "root", "reverse", "D2"), "Ambiguous id D2: D20, D21.")
+        self.assertEqual(ds.load_store(ds.store_path("root"))[0].open_count, 2)
+
+    def test_a_prefix_is_capped_at_8_chars(self) -> None:
+        self.stage(self.line("D12345678"))
+        self.assertEqual(self.cli("--session", "root", "ratify", "D12345678"), "D12345678 ratified.")
+
+    def test_reverse_marks_the_pair_and_one_ratify_fixes_a_wrong_reverse(self) -> None:
+        self.stage(self.line("D1"))
+        self.cli("--session", "root", "reverse", "D1", "wrong")
+        self.assertIn(") reversed undo:pending", self.cli("--session", "root", "list", "all"))
+        self.hook("root")
+        self.assertIn(") reversed undo:asked", self.cli("--session", "root", "list", "all"))
+        self.assertEqual(self.cli("--session", "root", "ratify", "D1"), "D1 ratified.")
+        self.assertNotIn("undo:", self.cli("--session", "root", "list", "all"))
+        line = ds.load_store(ds.store_path("root"))[0].find("D1")
+        self.assertEqual((line.verdict, line.undo_state), (ds.RATIFIED, ds.UNDO_NONE))
+
+    def test_ratify_all_proceeds_without_a_prompt_when_stdin_is_not_a_terminal(self) -> None:
+        self.stage(self.line("D1"), self.line("D2"), next_id=3)
+        self.assertEqual(self.cli_in("", "--session", "root", "ratify", "all", "fine"), "2 decisions ratified.")
+        self.stage(self.line("D1"), self.line("D2"), next_id=3)
+        self.assertEqual(self.cli_in("", "--session", "root", "--yes", "ratify", "all"), "2 decisions ratified.")
+
+    def test_ratify_all_asks_at_a_terminal(self) -> None:
+        self.stage(self.line("D1"), self.line("D2"), next_id=3)
+
+        class TTY(io.StringIO):
+            def isatty(self) -> bool:
+                return True
+
+        def run_with(stdin_text: str) -> tuple[int, str]:
+            old_in, old_out = sys.stdin, sys.stdout
+            sys.stdin, sys.stdout = TTY(stdin_text), io.StringIO()
+            try:
+                code = decisions_cli.main(["--session", "root", "ratify", "all"])
+                return code, sys.stdout.getvalue()
+            finally:
+                sys.stdin, sys.stdout = old_in, old_out
+
+        code, out = run_with("n\n")
+        self.assertEqual(code, 0)
+        self.assertIn("Aborted.", out)
+        self.assertEqual(ds.load_store(ds.store_path("root"))[0].open_count, 2)
+        code, out = run_with("y\n")
+        self.assertEqual(code, 0)
+        self.assertIn("2 decisions ratified.", out)
 
 
 if __name__ == "__main__":

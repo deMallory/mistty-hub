@@ -77,6 +77,22 @@ class DecisionStore:
         wanted = line_id.upper()
         return next((line for line in self.lines if line.id == wanted), None)
 
+    def resolve(self, line_id: str) -> tuple[DecisionLine | None, list[str]]:
+        """The line an id prefix names: the exact match, else a unique prefix.
+
+        The wanted prefix is capped at 8 chars, the length workers quote. More
+        than one prefix match returns the matched ids, so the caller refuses
+        instead of guessing.
+        """
+        wanted = line_id.upper()[:8]
+        exact = next((line for line in self.lines if line.id == wanted), None)
+        if exact is not None:
+            return exact, []
+        matches = [line for line in self.lines if line.id.startswith(wanted)]
+        if len(matches) == 1:
+            return matches[0], []
+        return None, [line.id for line in matches]
+
 
 def now() -> str:
     return datetime.now(UTC).isoformat()
@@ -233,7 +249,9 @@ def view(store: DecisionStore) -> list[DecisionLine]:
 
 
 def ratify_line(line: DecisionLine, note: str) -> None:
+    """Ratify `line`; a reversed line loses its pending undo, so one ratify fixes a wrong reverse."""
     line.verdict, line.verdict_note, line.verdict_at = RATIFIED, note, now()
+    line.undo_state = UNDO_NONE
 
 
 def reverse_line(line: DecisionLine, note: str) -> bool:
