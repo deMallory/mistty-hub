@@ -257,9 +257,14 @@ const allPlanPaths = (call: ToolCall, state: GateState, deps: GatesDeps): boolea
   );
 };
 
-/** Whether the call names the CLI or writes under the state folder. */
+/** Whether the call names the CLI or writes under the state folder. The
+ *  approve shim forwards to this CLI, so its name guards the same way. */
 const namesGuardedState = (call: ToolCall, deps: GatesDeps): boolean => {
   if (null !== call.command && GUARDED_WORDS.some(word => call.command?.includes(word))) {
+    return true;
+  }
+
+  if (null !== call.command && 'approve' === call.command.trim().split(/\s+/)[0]) {
     return true;
   }
 

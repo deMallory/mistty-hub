@@ -545,4 +545,8 @@ def _all_plan_paths(call: ToolCall, state: State) -> bool:
 def _names_guarded_state(call: ToolCall) -> bool:
     if call.command is not None and any(word in call.command for word in _GUARDED_WORDS):
         return True
+    if call.command is not None and call.command.split()[:1] == ["approve"]:
+        # The approve shim forwards to this CLI: an agent call of it is a gate
+        # change by another name, so it is guarded on the command's first word.
+        return True
     return any(all_under((path,), state_dir()) for path in call.paths)

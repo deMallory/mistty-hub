@@ -22,6 +22,8 @@ const TS_CLI = join(PLUGIN, 'bin', 'mistty-gov.ts');
 const STEPS: string[][] = [
   [ 'mode', 'work' ],
   [ 'approve', 'plan' ],
+  [ 'approve', 'plan', 'tests' ],
+  [ 'plan' ],
   [ 'status' ],
   [ 'approve' ],
   [ 'mode', 'debug' ],

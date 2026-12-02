@@ -2,7 +2,7 @@
 
 Modes and gates for Vibe: source edits are refused until you approve, from your own terminal. Same plugin name and toolNamespace as the Python twin, so installing one replaces the other.
 
-Install: `python3 scripts/install.py --lang javascript mistty-gates`, then `alias mistty-gov='node ~/.vibe/plugins/mistty-gates/bin/mistty-gov.ts'`. Node builtins only. Tests, from the hub root: `node --test plugins/javascript/mistty-gates/tests`
+Install: `python3 scripts/install.py --lang javascript mistty-gates`, then `alias mistty-gov='node ~/.vibe/plugins/mistty-gates/bin/mistty-gov.ts'`. Node builtins only. Tests, from the hub root: `node --test plugins/javascript/mistty-gates/tests`. After install the `approve` shim sits on PATH, so `!approve plan` opens the plan gate from the prompt; `approve` takes one or more gates.
 
 | What changed in the pilot | Detail | Where |
 | --- | --- | --- |
