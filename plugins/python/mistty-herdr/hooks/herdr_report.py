@@ -5,8 +5,9 @@ state of working, blocked or idle, the argv that resumes the session, and
 `herdr pane release-agent` when the user quits.
 
 Each hook call is a fresh process, so the pane's last report lives in a small
-state file keyed by pane id. PLUGIN_DATA cannot hold it: it is per session,
-and a subagent gets its own.
+state file keyed by pane id under ~/.vibe/mistty-hub/herdr/. ${PLUGIN_DATA}
+cannot hold it: since Vibe 3.2.0 it belongs to the installed plugin, not to a
+session, and each pane needs its own file across sessions.
 
 A report must never disturb a turn: every failure exits 0 with empty stdout.
 """

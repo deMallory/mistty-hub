@@ -29,4 +29,4 @@ herdr pane release-agent   pane-1 --source mistty --agent vibe --seq 9
 
 ## Why it works this way
 
-The herdr pane owns the display, so the hook only speaks when it knows both the binary and the pane, and every failure exits 0 with empty stdout: a missing or slow herdr costs nothing. The pane's last report lives in one small state file per pane under `~/.vibe/mistty-hub/herdr/`, because each hook call is a fresh process and `PLUGIN_DATA` is per session. The fixtures run the hook against a stub herdr and compare the calls, so the report flow above is tested, not just described.
+The herdr pane owns the display, so the hook only speaks when it knows both the binary and the pane, and every failure exits 0 with empty stdout: a missing or slow herdr costs nothing. The pane's last report lives in one small state file per pane under `~/.vibe/mistty-hub/herdr/`, because each hook call is a fresh process and since Vibe 3.2.0 `PLUGIN_DATA` belongs to the installed plugin, not to a session. The fixtures run the hook against a stub herdr and compare the calls, so the report flow above is tested, not just described.
