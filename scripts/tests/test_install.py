@@ -1,7 +1,7 @@
 """Tests for scripts/install.py's --enable/--disable/--list against a temp VIBE_HOME."""
 from __future__ import annotations
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import os
@@ -85,6 +85,26 @@ class InstallTest(unittest.TestCase):
         code, _ = self.run_cli("--enable", "mistty-checks")
         self.assertEqual(code, 0)
         self.assertIn('enabled_plugins = [\n    "mistty-checks",\n]', self.config.read_text())
+
+    def test_unwritable_config_fails_without_traceback(self) -> None:
+        self.config.chmod(0o444)
+        self.addCleanup(self.config.chmod, 0o644)
+        before = self.config.read_text()
+        out = StringIO()
+        err = StringIO()
+        with mock.patch.dict(os.environ, self.env), redirect_stdout(out), redirect_stderr(err):
+            code = install.main(["--disable", "mistty-checks"])
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", err.getvalue())
+        self.assertIn(str(self.config), err.getvalue())
+        self.assertEqual(self.config.read_text(), before)
+
+    def test_unwritable_config_fails_for_enable_too(self) -> None:
+        self.config.chmod(0o444)
+        self.addCleanup(self.config.chmod, 0o644)
+        with mock.patch.dict(os.environ, self.env):
+            code = install.main(["--enable", "mistty-checks"])
+        self.assertEqual(code, 1)
 
     def test_unparseable_config_is_refused(self) -> None:
         self.config.write_text("enabled_plugins = [oops\n")

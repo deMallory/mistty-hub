@@ -130,7 +130,11 @@ def update_plugin_lists(config: Path, enable: list[str], disable: list[str]) -> 
     one layer disabled_plugins wins, so each flag clears its names from the
     opposite list. Refuses to touch a config that does not parse.
     """
-    text = config.read_text(encoding="utf-8") if config.is_file() else ""
+    try:
+        text = config.read_text(encoding="utf-8") if config.is_file() else ""
+    except OSError as error:
+        print(f"{config}: cannot read: {error.strerror or error}", file=sys.stderr)
+        return 1
     try:
         parsed = tomllib.loads(text) if text else {}
     except tomllib.TOMLDecodeError as error:
@@ -150,8 +154,13 @@ def update_plugin_lists(config: Path, enable: list[str], disable: list[str]) -> 
     disabled += [n for n in disable if n not in disabled]
     new_text = _replace_key(text, "enabled_plugins", enabled)
     new_text = _replace_key(new_text, "disabled_plugins", disabled)
-    config.parent.mkdir(parents=True, exist_ok=True)
-    config.write_text(new_text, encoding="utf-8")
+    try:
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(new_text, encoding="utf-8")
+    except OSError as error:
+        # A read-only or unwritable config stays untouched; say so and fail.
+        print(f"{config}: cannot write: {error.strerror or error}", file=sys.stderr)
+        return 1
     for name in enable:
         print(f"{name}: on at the user layer (enabled_plugins in {config})")
     for name in disable:
