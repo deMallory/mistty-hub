@@ -22,6 +22,30 @@ sys.path.insert(0, str(PLUGIN / "hooks"))
 import sandbox  # noqa: E402
 
 ON_MACOS = sys.platform == "darwin" and shutil.which("sandbox-exec") is not None
+
+
+def _nested_sandbox_exec_works() -> bool:
+    """Concrete probe: can this process apply a seatbelt profile at all?
+
+    Under an outer sandbox-exec the sandbox_apply syscall is denied, so any
+    nested sandbox-exec exits 71 with "sandbox_apply: Operation not permitted"
+    before the inner profile applies. Integration tests that wrap a command
+    in a second sandbox-exec cannot run there.
+    """
+    if not ON_MACOS:
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        profile = Path(tmp) / "allow-all.sb"
+        profile.write_text("(version 1)(allow default)\n")
+        done = subprocess.run(
+            ["sandbox-exec", "-f", str(profile), "/bin/true"],
+            capture_output=True, timeout=15,
+        )
+    return done.returncode == 0
+
+
+NESTED_SANDBOX_EXEC = _nested_sandbox_exec_works()
+NESTED_SKIP = "nested sandbox-exec is denied here (outer sandbox blocks sandbox_apply)"
 GIT_ENV = {
     **os.environ,
     "GIT_CONFIG_GLOBAL": os.devnull,
@@ -115,7 +139,7 @@ class Library(Temp):
         self.assertEqual(first.read_text(), "(version 1)")
         self.assertEqual(len(list(first.parent.iterdir())), 1)
 
-    @unittest.skipUnless(ON_MACOS, "sandbox-exec is not on this machine")
+    @unittest.skipUnless(NESTED_SANDBOX_EXEC, NESTED_SKIP)
     def test_sandbox_exec_denies_a_write_outside_the_workdir(self) -> None:
         work = self.root / "work"
         work.mkdir()
@@ -192,7 +216,7 @@ class LinkedWorktree(Temp):
         )
         return done.returncode
 
-    @unittest.skipUnless(ON_MACOS, "sandbox-exec is not on this machine")
+    @unittest.skipUnless(NESTED_SANDBOX_EXEC, NESTED_SKIP)
     def test_sandbox_exec_lets_a_linked_worktree_commit_and_denies_the_rest(self) -> None:
         (self.linked / "b.txt").write_text("b\n")
         self.assertEqual(self.run_sandboxed("git add b.txt && git commit -q -m b"), 0)
