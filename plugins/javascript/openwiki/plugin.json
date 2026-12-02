@@ -9,7 +9,14 @@
   "extensions": {
     "ai.mistral.vibe": {
       "schemaVersion": 1,
-      "toolNamespace": "openwiki"
+      "toolNamespace": "openwiki",
+      "opens": [
+        {
+          "match": ["openwiki/**/*.md"],
+          "title": "OpenWiki page",
+          "view": "openwiki"
+        }
+      ]
     }
   }
 }
