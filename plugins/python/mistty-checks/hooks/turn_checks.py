@@ -9,7 +9,8 @@ without reporting its result is sent back whatever the record says.
 
 pre_agent resets the record, post_tool fills it, post_agent judges. Each call
 is a fresh process, so the record lives in a file keyed by session. Vibe's
-plugin data folder cannot hold it: it is per session and per subagent copy.
+plugin data folder cannot hold it: since 3.2.0 ${PLUGIN_DATA} belongs to the
+installed plugin, not to a session, so the record goes to the hub state root.
 
 A broken check must never block a turn: every error exits 0 with no output.
 """
