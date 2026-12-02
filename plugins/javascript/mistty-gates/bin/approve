@@ -1,0 +1,10 @@
+#!/bin/sh
+# approve: the gov CLI's short form, so the prompt's ! escape reaches it.
+# VIBE_HOME picks the home; the gov CLI reads its state there.
+: "${VIBE_HOME:=$HOME/.vibe}"
+py="$VIBE_HOME/plugins/mistty-gates/bin/mistty-gov.py"
+ts="$VIBE_HOME/plugins/mistty-gates/bin/mistty-gov.ts"
+if [ -f "$py" ]; then
+  exec python3 "$py" "$@"
+fi
+exec node "$ts" "$@"

@@ -6,13 +6,16 @@
  * tool call that names it. The folder is the one Vibe was started in, by
  * default the current directory.
  *
- *     mistty-gov mode <name>       set the mode and close its gates
- *     mistty-gov approve [gate]    open one gate, or every gate of the mode
- *     mistty-gov root-cause <text> record the root cause (debug mode)
- *     mistty-gov status            show the mode and the gates
- *     mistty-gov off               remove the state: the gate stops refusing
+ *     mistty-gov mode <name>        set the mode and close its gates
+ *     mistty-gov approve [gate...]  open one or more gates, or every gate of the mode
+ *     mistty-gov plan               show the project's plan.md and the plan gate
+ *     mistty-gov root-cause <text>  record the root cause (debug mode)
+ *     mistty-gov status             show the mode and the gates
+ *     mistty-gov off                remove the state: the gate stops refusing
  */
 
+import { basename, join } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { CLI } from '../constants/cli.ts';
 import { GATES, MODES, MODE_GATES } from '../constants/modes.ts';
 import { statusText } from '../lib/gates.ts';
@@ -33,7 +36,61 @@ interface Args {
   words: string[];
 }
 
-const USAGE = `usage: ${CLI} [--project <folder>] <mode <name> | approve [gate] | root-cause <text...> | status | off>`;
+const USAGE = `usage: ${CLI} [--project <folder>] <mode <name> | approve [gate...] | root-cause <text...> | status | off>`;
+
+/** The plan file names the plan verb reads, in the order it tries them. */
+const PLAN_FILES = [ 'plan.md', 'PLAN.md' ];
+
+/** The project's plan file, or null: plan.md at the root, then the same in plans/. */
+const planFile = (project: string): string | null => {
+  for (const base of [ project, join(project, 'plans') ]) {
+    for (const name of PLAN_FILES) {
+      const file = join(base, name);
+
+      if (existsSync(file) && statSync(file).isFile()) {
+        return file;
+      }
+    }
+  }
+
+  return null;
+};
+
+/** One status line naming the plan, or an empty string when there is none. */
+const planLine = (project: string): string => {
+  const file = planFile(project);
+
+  if (null === file) {
+    return '';
+  }
+
+  const lines = readFileSync(file, 'utf8').replace(/\s+$/, '').split('\n');
+  const open = lines.filter(line => line.trimStart().startsWith('- [ ]')).length;
+  const total = lines.filter(line => line.trimStart().startsWith('- [')).length;
+  const title = lines.find(line => line.startsWith('# '))?.slice(2).trim() ?? basename(file);
+
+  return `\nPlan: ${title} (${open} of ${total} open)`;
+};
+
+/** The plan verb's text: the file's lines under one header naming the plan gate. */
+const planText = (project: string, state: GateState | null): string => {
+  const file = planFile(project);
+
+  if (null === file) {
+    return `No plan yet: write plan.md in the project, then check it with \`${CLI} plan\`.`;
+  }
+
+  const lines = readFileSync(file, 'utf8').replace(/\s+$/, '').split('\n');
+  const open = lines.filter(line => line.trimStart().startsWith('- [ ]')).length;
+  const total = lines.filter(line => line.trimStart().startsWith('- [')).length;
+  let gate = 'closed';
+
+  if (null !== state && approvedOf(state).includes('plan')) {
+    gate = 'open';
+  }
+
+  return `Plan (${basename(file)}, gate plan: ${gate})\n\n${lines.join('\n')}\n\n${open} of ${total} boxes open.`;
+};
 
 /** Parses argv: --project <folder> anywhere, then the verb and its words. */
 const parseArgs = (argv: string[]): Args | null => {
@@ -89,13 +146,7 @@ const modeState = (args: Args, store: StateStore): GateState | null => {
 
 /** The state after the approve command, or null when the gate is off or the input is invalid. */
 const approvedState = (args: Args, state: GateState | null): GateState | null => {
-  const gate = args.words[0];
-
-  if (undefined !== gate && !GATES.includes(gate)) {
-    return fail();
-  }
-
-  if (1 < args.words.length) {
+  if (args.words.some(word => !GATES.includes(word))) {
     return fail();
   }
 
@@ -105,7 +156,7 @@ const approvedState = (args: Args, state: GateState | null): GateState | null =>
     return null;
   }
 
-  const wanted = undefined === gate ? [ ...MODE_GATES[state.gate.mode] ] : [ gate ];
+  const wanted = 0 < args.words.length ? args.words : [ ...MODE_GATES[state.gate.mode] ];
 
   if (wanted.includes('root-cause') && '' === rootCauseOf(state).trim()) {
     process.stdout.write(`Record the root cause instead: \`${CLI} root-cause "<text>"\`.\n`);
@@ -156,7 +207,13 @@ const main = (argv: string[]): number => {
   const state = store.load(args.project);
 
   if ('status' === args.command) {
-    process.stdout.write(`${statusText(state)}\n`);
+    process.stdout.write(`${statusText(state)}${planLine(args.project)}\n`);
+
+    return 0;
+  }
+
+  if ('plan' === args.command) {
+    process.stdout.write(`${planText(args.project, state)}\n`);
 
     return 0;
   }
