@@ -37,7 +37,9 @@ class Isolated(unittest.TestCase):
     def env(self, session: str | None = None) -> dict[str, str]:
         env = {**os.environ, "VIBE_HOME": str(self.home), "PYTHONPATH": str(SHARED)}
         if session:
-            env["PLUGIN_DATA"] = str(self.home / "logs" / "data" / session / "mistty-decisions")
+            # Since Vibe 3.2.0 the server reads the session id the pre_agent
+            # hook records under the hub state root, not from PLUGIN_DATA.
+            ds.record_session_id(session)
         return env
 
     def mcp(self, session: str | None, *requests: dict) -> list[dict]:
@@ -146,7 +148,7 @@ class Server(Isolated):
         self.assertTrue(result["isError"])
         self.assertIn("kind must be irreversible or direction", result["content"][0]["text"])
 
-    def test_no_plugin_data_means_no_session_id(self) -> None:
+    def test_no_recorded_session_means_no_session_id(self) -> None:
         result = self.mcp(None, {"id": 1, "method": "tools/call", "params": {"name": "decision_log", "arguments": ARGS}})[0]["result"]
         self.assertIn("the call has no session id", result["content"][0]["text"])
 

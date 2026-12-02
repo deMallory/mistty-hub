@@ -1,15 +1,15 @@
 """The `decision_log` tool, as a stdio MCP server. Stdlib only.
 
-Vibe starts one server per session, a child included, and gives it nothing
-about the session but PLUGIN_DATA, which is `.../plugins/data/<session_id>/
-<plugin>`. The session id is read off that path: a convention of Vibe 3.1.4,
-not a contract. The model sees the tool as `mcp_decisions.decision_log`.
+Vibe starts one server per session, a child included, and gives it no hook
+event. Since Vibe 3.2.0 ${PLUGIN_DATA} belongs to the installed plugin and
+carries no session id, so the pre_agent hook records the session id to
+<VIBE_HOME>/mistty-hub/decisions/session-id and this server reads it from
+there. The model sees the tool as `mcp_decisions.decision_log`.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -19,7 +19,7 @@ sys.dont_write_bytecode = True
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
-from decision_store import NOT_SAVED, DecisionError, write  # noqa: E402
+from decision_store import NOT_SAVED, DecisionError, current_session_id, write  # noqa: E402
 
 DESCRIPTION = (Path(__file__).resolve().parent / "decision_log.md").read_text(encoding="utf-8").strip()
 
@@ -41,11 +41,7 @@ TOOL = {
 
 
 def session_id() -> str | None:
-    data = os.environ.get("PLUGIN_DATA")
-    if not data:
-        return None
-    name = Path(data).parent.name
-    return name or None
+    return current_session_id()
 
 
 def call(params: dict[str, Any]) -> dict[str, Any]:

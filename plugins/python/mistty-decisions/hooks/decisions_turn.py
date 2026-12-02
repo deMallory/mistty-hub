@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
-from decision_store import note_parent, root_of, take_undo_prompts  # noqa: E402
+from decision_store import current_session_id, note_parent, record_session_id, root_of, take_undo_prompts  # noqa: E402
 from vibe_hook import parent_session_id, read_event, respond  # noqa: E402
 
 
@@ -30,6 +30,10 @@ def main() -> None:
     session = event.get("session_id")
     if event.get("hook_event_name") != "pre_agent" or not isinstance(session, str) or not session:
         return
+    # The decision_log server runs without the hook's event, so it reads the
+    # session id from here (${PLUGIN_DATA} carries none since Vibe 3.2.0).
+    if current_session_id() != session:
+        record_session_id(session)
     if parent := parent_session_id(event):
         note_parent(session, parent)
         return

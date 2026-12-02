@@ -25,6 +25,7 @@ from typing import Any
 
 STORE_NAME = "decisions.json"
 ROOTS_NAME = "roots.json"
+SESSION_NAME = "session-id"
 MAX_LINES = 200
 SUMMARY_MAX = 120
 FIELD_MAX = 200
@@ -208,6 +209,31 @@ def write(session_id: str, args: Any) -> dict[str, Any]:
         )
         append_line(store, line)
         return {"id": line.id, "open": store.open_count}
+
+
+def record_session_id(session_id: str) -> None:
+    """Record the session the pre_agent hook saw, for the MCP server. Never raises.
+
+    Since Vibe 3.2.0 ${PLUGIN_DATA} belongs to the installed plugin and carries no
+    session id, so the per-session handoff lives here instead.
+    """
+    path = decisions_root() / SESSION_NAME
+    try:
+        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(session_id, encoding="utf-8")
+        temporary.replace(path)
+    except OSError:
+        pass
+
+
+def current_session_id() -> str | None:
+    """The session the pre_agent hook last recorded, or None."""
+    try:
+        text = (decisions_root() / SESSION_NAME).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return text or None
 
 
 def load_roots() -> dict[str, str]:

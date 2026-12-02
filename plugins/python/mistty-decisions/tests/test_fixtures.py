@@ -83,6 +83,14 @@ class DecisionsFixtures(unittest.TestCase):
         env = {**os.environ, "VIBE_HOME": str(self.home), "TZ": "UTC"}
         for key, value in (fixture.get("env") or {}).items():
             env[key] = substitute(str(value), self.home, self.repo)
+        # The shared fixtures still hand the server its session through a
+        # PLUGIN_DATA env path; since Vibe 3.2.0 the server reads the session id
+        # the pre_agent hook records under the hub state root instead.
+        plugin_data = env.get("PLUGIN_DATA")
+        if plugin_data:
+            session_file = self.home / "mistty-hub" / "decisions" / "session-id"
+            session_file.parent.mkdir(parents=True, exist_ok=True)
+            session_file.write_text(Path(plugin_data).parent.name, encoding="utf-8")
         kind = fixture["target"]
         if kind == "cli":
             argv = [substitute(str(a), self.home, self.repo) for a in fixture["input"]]
