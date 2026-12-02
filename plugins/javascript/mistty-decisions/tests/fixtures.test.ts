@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -102,6 +102,16 @@ const runFixture = (area: string, name: string): void => {
 
     for (const [ key, value ] of Object.entries(fixture.env ?? {})) {
       env[key] = substitute(value, home, repo);
+    }
+
+    // The shared fixtures still hand the server its session through a
+    // PLUGIN_DATA env path; since Vibe 3.2.0 the server reads the session id
+    // the pre_agent hook records under the hub state root instead.
+    if (env.PLUGIN_DATA) {
+      const sessionFile = join(home, 'mistty-hub', 'decisions', 'session-id');
+
+      mkdirSync(dirname(sessionFile), { recursive: true });
+      writeFileSync(sessionFile, basename(dirname(env.PLUGIN_DATA)), 'utf8');
     }
 
     const entry = TARGETS[fixture.target];

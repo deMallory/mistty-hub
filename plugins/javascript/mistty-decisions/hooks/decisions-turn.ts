@@ -11,7 +11,7 @@
  */
 
 import { parentSessionId, readEvent, writeReply } from '../_shared/vibe-hook.ts';
-import { decisionsRoot, noteParent, rootOf, takeUndoPrompts } from '../lib/decision-store.ts';
+import { currentSessionId, decisionsRoot, noteParent, recordSessionId, rootOf, takeUndoPrompts } from '../lib/decision-store.ts';
 
 /** Reads one event and answers it; VIBE_HOME is read here, once. */
 const main = async (): Promise<void> => {
@@ -23,6 +23,12 @@ const main = async (): Promise<void> => {
   }
 
   const root = decisionsRoot(process.env.VIBE_HOME);
+  // The decision_log server runs without the hook's event, so it reads the
+  // session id from here (PLUGIN_DATA carries none since Vibe 3.2.0).
+  if (currentSessionId(root) !== session) {
+    recordSessionId(root, session);
+  }
+
   const parent = parentSessionId(event);
 
   if (null !== parent) {

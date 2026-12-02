@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pyJson, pyJsonIndent } from '../_shared/py-json.ts';
-import { EVIDENCE_MAX, FIELD_MAX, MAX_LINES, ROOTS_NAME, STORE_NAME, SUMMARY_MAX, VIEW_OPEN_MAX, VIEW_SETTLED_MAX } from '../constants/store.ts';
+import { EVIDENCE_MAX, FIELD_MAX, MAX_LINES, ROOTS_NAME, SESSION_NAME, STORE_NAME, SUMMARY_MAX, VIEW_OPEN_MAX, VIEW_SETTLED_MAX } from '../constants/store.ts';
 import { KINDS, NOT_SAVED, OPEN, RATIFIED, REVERSED, UNDO_ASKED, UNDO_NONE, UNDO_PENDING } from '../constants/verdicts.ts';
 import { isRecord } from '../utils/is-record.ts';
 import { safeId } from '../utils/safe-id.ts';
@@ -468,6 +468,36 @@ export const loadRoots = (root: string): Record<string, string> => {
   }
 
   return roots;
+};
+
+/**
+ * Records the session the pre_agent hook saw, for the MCP server. Never
+ * throws. Since Vibe 3.2.0 PLUGIN_DATA belongs to the installed plugin and
+ * carries no session id, so the per-session handoff lives here instead.
+ */
+export const recordSessionId = (root: string, sessionId: string): void => {
+  const file = path.join(root, SESSION_NAME);
+
+  try {
+    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+    const temporary = `${file}.tmp`;
+
+    fs.writeFileSync(temporary, sessionId, 'utf8');
+    fs.renameSync(temporary, file);
+  } catch {
+    // Best effort: a missing session id fails the server's call, not the turn.
+  }
+};
+
+/** The session the pre_agent hook last recorded, or null. */
+export const currentSessionId = (root: string): string | null => {
+  try {
+    const text = fs.readFileSync(path.join(root, SESSION_NAME), 'utf8').trim();
+
+    return '' === text ? null : text;
+  } catch {
+    return null;
+  }
 };
 
 /** Record child to parent once; a grandchild then resolves to the root. */

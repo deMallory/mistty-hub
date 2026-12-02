@@ -3,18 +3,18 @@
  * TypeScript twin of plugins/python/mistty-decisions/mcp/server.py: same
  * JSON-RPC answers, same tool, same description word for word.
  *
- * Vibe starts one server per session, a child included, and gives it nothing
- * about the session but PLUGIN_DATA, which is `.../plugins/data/<session_id>/
- * <plugin>`. The session id is read off that path: a convention of Vibe 3.1.4,
- * not a contract. The model sees the tool as `mcp_decisions.decision_log`.
+ * Vibe starts one server per session, a child included, and gives it no hook
+ * event. Since Vibe 3.2.0 PLUGIN_DATA belongs to the installed plugin and
+ * carries no session id, so the pre_agent hook records the session id to
+ * <VIBE_HOME>/mistty-hub/decisions/session-id and this server reads it from
+ * there. The model sees the tool as `mcp_decisions.decision_log`.
  */
 
 import fs from 'node:fs';
-import path from 'node:path';
 import readline from 'node:readline';
 import { pyJson } from '../_shared/py-json.ts';
 import { NOT_SAVED } from '../constants/verdicts.ts';
-import { DecisionError, decisionsRoot, write } from '../lib/decision-store.ts';
+import { DecisionError, currentSessionId, decisionsRoot, write } from '../lib/decision-store.ts';
 import { isRecord } from '../utils/is-record.ts';
 
 /** The tool description, read once beside this file like the Python twin does. */
@@ -46,16 +46,8 @@ const pyToolRepr = (value: unknown): string => {
   return String(value);
 };
 
-/** The session id off PLUGIN_DATA's parent folder, or null without PLUGIN_DATA. */
-const sessionId = (): string | null => {
-  const data = process.env.PLUGIN_DATA;
-
-  if (!data) {
-    return null;
-  }
-
-  return path.basename(path.dirname(data)) || null;
-};
+/** The session the pre_agent hook last recorded, or null when none was. */
+const sessionId = (): string | null => currentSessionId(decisionsRoot(process.env.VIBE_HOME));
 
 /** A tool result the model reads as an error. */
 const errorResult = (text: string): Record<string, unknown> => ({
