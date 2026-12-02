@@ -2,10 +2,11 @@
 
 Silent when the gate is off, so the plugin costs nothing in a folder with no mode.
 
-It also records the session folder to $PLUGIN_DATA/session-folder, so the
-mistty_mode MCP server (which runs in the plugin's read-only copy and gets no
-cwd) reads the state for the folder this session works in. Best effort only:
-the banner output never changes because of it.
+It also records the session folder to <VIBE_HOME>/mistty-hub/gates/session-folder,
+so the mistty_mode MCP server (which runs in the plugin's read-only copy and gets
+no cwd) reads the state for the folder this session works in. ${PLUGIN_DATA} cannot
+carry it since Vibe 3.2.0: it belongs to the installed plugin, not to a session.
+Best effort only: the banner output never changes because of it.
 """
 
 from __future__ import annotations
@@ -26,11 +27,8 @@ from vibe_hook import project_dir, read_event, respond  # noqa: E402
 
 def record_session_folder(folder: Path) -> None:
     """Write the session folder where the MCP server reads it. Never raises."""
-    data = os.environ.get("PLUGIN_DATA")
-    if not data:
-        return
     try:
-        target = Path(data) / "session-folder"
+        target = gates.state_dir() / "session-folder"
         target.parent.mkdir(parents=True, exist_ok=True)
         # Write then rename, so the server never reads half a path.
         with tempfile.NamedTemporaryFile(

@@ -1,20 +1,19 @@
 """The `mistty_mode` tool, as a stdio MCP server. Stdlib only.
 
-Vibe runs a plugin's MCP server in the session's read-only copy of the plugin
-and gives it nothing about the session but PLUGIN_DATA
-(`.../plugins/data/<session_id>/<plugin>`). The mode-banner hook therefore
-writes the session folder to $PLUGIN_DATA/session-folder on every pre_agent
-turn, and this server reads that file: it loads the gate state for that folder
-and answers with the mode the gate hook enforces there. No state file means
-off; no session folder yet means unknown, never off. The server has no code
-path that writes state, so the model cannot open its own gate through it. The
-model sees the tool as `mcp_gates.mistty_mode`.
+Vibe runs a plugin's MCP server in the plugin's read-only copy and gives it
+no cwd. Since Vibe 3.2.0 ${PLUGIN_DATA} belongs to the installed plugin, not to
+a session, so the mode-banner hook records the session folder to
+<VIBE_HOME>/mistty-hub/gates/session-folder on every pre_agent turn, and this
+server reads that file: it loads the gate state for that folder and answers
+with the mode the gate hook enforces there. No state file means off; no
+session folder yet means unknown, never off. The server has no code path that
+writes state, so the model cannot open its own gate through it. The model sees
+the tool as `mcp_gates.mistty_mode`.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -37,11 +36,8 @@ TOOL = {
 
 def session_folder() -> Path | None:
     """The folder the mode-banner hook recorded for this session, or None."""
-    data = os.environ.get("PLUGIN_DATA")
-    if not data:
-        return None
     try:
-        text = (Path(data) / "session-folder").read_text(encoding="utf-8").strip()
+        text = (gates.state_dir() / "session-folder").read_text(encoding="utf-8").strip()
     except OSError:
         return None
     return Path(text) if text else None

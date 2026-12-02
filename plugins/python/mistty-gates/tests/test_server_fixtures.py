@@ -8,10 +8,11 @@ exists, and input holds JSON-RPC requests sent on stdin, one per line.
 Placeholders /repo and /vibe-home stand for the per-test temp repo and VIBE_HOME
 and are substituted before the run.
 
-Every case sets PLUGIN_DATA to a temp dir and writes the session folder there,
-and runs the server with cwd set to a different temp dir, proving the server
-never reads its process cwd. The banner case runs the real banner hook and
-checks it recorded the session folder.
+Every case writes the session folder under the temp VIBE_HOME's
+mistty-hub/gates/ (since Vibe 3.2.0 ${PLUGIN_DATA} belongs to the installed
+plugin, not to a session) and runs the server with cwd set to a different
+temp dir, proving the server never reads its process cwd. The banner case
+runs the real banner hook and checks it recorded the session folder.
 
 Run from the hub root: python3 -m unittest discover -s plugins/python/mistty-gates/tests
 """
@@ -58,10 +59,8 @@ class ServerFixtures(unittest.TestCase):
         root = Path(self._dir.name)
         self.home = root / "vibe-home"
         self.repo = root / "repo"
-        self.plugin_data = root / "plugin-data"
         self.other_cwd = root / "other-cwd"
         (self.repo / "src").mkdir(parents=True)
-        self.plugin_data.mkdir()
         self.other_cwd.mkdir()
         self._env = os.environ.get("VIBE_HOME")
         os.environ["VIBE_HOME"] = str(self.home)
@@ -84,10 +83,12 @@ class ServerFixtures(unittest.TestCase):
         state_file.write_text(content, encoding="utf-8")
 
     def write_session_folder(self) -> None:
-        (self.plugin_data / "session-folder").write_text(str(self.repo), encoding="utf-8")
+        target = self.home / "mistty-hub" / "gates" / "session-folder"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(str(self.repo), encoding="utf-8")
 
     def server_env(self) -> dict[str, str]:
-        return {**os.environ, "VIBE_HOME": str(self.home), "PLUGIN_DATA": str(self.plugin_data)}
+        return {**os.environ, "VIBE_HOME": str(self.home)}
 
     def run_requests(self, requests: list[dict[str, object]]) -> tuple[subprocess.CompletedProcess[str], list[dict[str, object]]]:
         stdin = "".join(json.dumps({"jsonrpc": "2.0", **request}) + "\n" for request in requests)
@@ -148,7 +149,7 @@ class ServerFixtures(unittest.TestCase):
             cwd=self.other_cwd,
         )
         self.assertEqual(0, done.returncode, f"stderr: {done.stderr}")
-        recorded = (self.plugin_data / "session-folder").read_text(encoding="utf-8")
+        recorded = (self.home / "mistty-hub" / "gates" / "session-folder").read_text(encoding="utf-8")
         self.assertEqual(str(self.repo), recorded)
         reply = json.loads(done.stdout) if done.stdout.strip() else None
         self.assertIn("mode work", reply["hook_specific_output"]["additional_context"])
