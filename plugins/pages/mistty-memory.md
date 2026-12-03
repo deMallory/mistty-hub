@@ -179,7 +179,7 @@ The hub (this plugin catalog) plan's deadline is 2026-12-01, when it says daily 
 
 The owner confirms that daily work did move to official Vibe on that date, and that this is why he switched from his fork to the official CLI. [owner statement, 2026-12-02]
 
-The owner's stated reason for BM25 over embeddings: his notes have no meaningful links between them, so embeddings would add little, and BM25 is much faster. [owner statement, 2026-12-02] OWNER-TO-CONFIRM: a research paper on this exists; the owner is looking for it and will add the citation.
+The owner's stated reason for BM25 over embeddings: his notes have no meaningful links between them, so embeddings would add little, and BM25 is much faster. [owner statement, 2026-12-02]
 
 What the survey evaluated, and whether it measured or only described:
 
@@ -233,7 +233,7 @@ What it chose on purpose, given those constraints:
 
 ## How it was built
 
-The Linear memory project, 21 issues, pulled 2026-12-01. Dates from issue `createdAt` / `completedAt`. Issue ids sit in INTERNAL SOURCES, lines T1 to T21. After that section is stripped, the public cites for this timeline are the survey answers, the ADR, and the hub plan. [29] [26] [24]
+The Linear memory project, 21 issues, pulled 2026-12-01. Dates from issue `createdAt` / `completedAt`. The public cites for this timeline are the survey answers, the ADR, and the hub plan. [29] [26] [24]
 
 Shipped, in completion order:
 
