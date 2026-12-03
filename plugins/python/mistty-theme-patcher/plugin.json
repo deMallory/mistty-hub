@@ -9,8 +9,7 @@
   "extensions": {
     "ai.mistral.vibe": {
       "schemaVersion": 1,
-      "toolNamespace": "mistty_theme_patcher",
-      "opens": ["**/site-packages/vibe/_bin/vibe-rs"]
+      "toolNamespace": "mistty_theme_patcher"
     }
   }
 }
