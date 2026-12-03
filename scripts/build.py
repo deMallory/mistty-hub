@@ -204,6 +204,25 @@ def _extension_problems(manifest: dict[str, Any], where: str) -> list[str]:
     namespace = name.replace("-", "_")
     if extension.get("toolNamespace") != namespace:
         problems.append(f"{where}: {VIBE_EXTENSION}.toolNamespace must be {namespace!r}")
+    return [*problems, *_opens_problems(extension.get("opens", []), where)]
+
+
+def _opens_problems(opens: object, where: str) -> list[str]:
+    """Shape problems in `opens`. One bad opener makes Vibe drop the whole
+    extension block, toolNamespace included, and only warn about it."""
+    if not isinstance(opens, list):
+        return [f"{where}: {VIBE_EXTENSION}.opens must be a list"]
+    problems: list[str] = []
+    for index, opener in enumerate(opens):
+        at = f"{where}: {VIBE_EXTENSION}.opens[{index}]"
+        if not isinstance(opener, dict):
+            problems.append(f"{at} must be an object with match and a view or an entrypoint")
+            continue
+        match = opener.get("match")
+        if not isinstance(match, list) or not match or not all(isinstance(glob, str) for glob in match):
+            problems.append(f"{at}.match must be a non-empty list of globs")
+        if ("view" in opener) == ("entrypoint" in opener):
+            problems.append(f"{at} needs exactly one of view and entrypoint")
     return problems
 
 
