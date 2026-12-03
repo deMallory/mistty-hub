@@ -23,6 +23,7 @@ const main = async (): Promise<void> => {
   }
 
   const root = decisionsRoot(process.env.VIBE_HOME);
+
   // The decision_log server runs without the hook's event, so it reads the
   // session id from here (PLUGIN_DATA carries none since Vibe 3.2.0).
   if (currentSessionId(root) !== session) {
