@@ -5,7 +5,7 @@ description: Load this skill when an agent or session must run worker sessions: 
 
 # Orchestrate Workers
 
-One session orchestrates; the worker sessions build. The orchestrator owns dispatch, steering, monitoring, landing, and cleanup. The workers own their slices. This skill is the rulebook for both sides of that line.
+One session orchestrates; the worker sessions build. Workers are headless sessions in one worker host, `mistty workers`, on DeepSeek V4.1 Flash; an administrator session (Mistral Large 4, high thinking) sets how many each orchestrator gets. The orchestrator owns dispatch, steering, monitoring, landing, and cleanup. The workers own their slices. This skill is the rulebook for both sides of that line.
 
 ## 1. Division of labor
 
@@ -76,7 +76,7 @@ This holds for reports to the user, messages to peers, and corrections to worker
 
 Steers queue behind a worker's active turn; they cannot interrupt it. A turn in flight can finish against a just-sent order, even commit or push before the order lands. Supersede on its end; never assume the queued order was seen. Steer idle workers back to their commit.
 
-Use the session tools: `list_sessions` to find workers and their status, `read_session` to read a tail, `send_to_session` to steer with precise orders (scope, files, rules, the commit expected). Keep orchestration state in a scratch file, updated at every landing and dispatch, so the run survives context compaction.
+Start the host once, with the administrator's count: `mistty --workdir <checkout> workers --count <N> --model deepseek-v4-1-flash-1017 --title worker > <run folder>/workers.jsonl 2> <run folder>/workers.err &`, and record its PID. `workers.jsonl` lists each worker's session id and title, then one line per turn start and end. Stop the host by its recorded PID only, never by process name. The orchestrator must be an interactive `mistty` session in the same home, with `[session_peers] enabled = true`. Use the session tools: `list_sessions` to find workers and their status, `read_session` to read a tail, `send_to_session` to steer with precise orders (scope, files, rules, the commit expected). Keep orchestration state in a scratch file, updated at every landing and dispatch, so the run survives context compaction.
 
 ### One steerer per worker
 
