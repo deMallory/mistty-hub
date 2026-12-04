@@ -233,7 +233,7 @@ What it chose on purpose, given those constraints:
 
 ## How it was built
 
-The Linear memory project, 21 issues, pulled 2026-12-01. Dates from issue `createdAt` / `completedAt`. The public cites for this timeline are the survey answers, the ADR, and the hub plan. [29] [26] [24]
+The build tracker's memory project, 21 issues, pulled 2026-12-01. Dates are the issues' created and completed dates. The public cites for this timeline are the survey answers, the ADR, and the hub plan. [29] [26] [24]
 
 Shipped, in completion order:
 
@@ -298,6 +298,8 @@ Survey "What this does not promise": a classifier that catches every memory-wort
 
 ## Sources
 
+Paths under `docs/research/` and `docs/adr/` are in the owner's MISTTy lab repo, which is not public. The survey is `docs/research/agent-memory-survey.md` there. Every other path is in this repo.
+
 Survey: [1] §Goal, "Pain points this must answer". [2] §3. [3] §5.1. [4] §7.1. [5] §7.2. [6] §6.1. [7] §6.3. [8] §2.4. [9] evidence rule. [10] §1.1. [11] §1.2. [12] §2.2. [13] §2.3. [14] §2.5. [15] §4.1. [16] §5.3. [17] §6.2. [18] §6.5. [19] §8.1. [20] §4.3. [21] §4.7. [22] §5.2. [23] §8.4.
 
 24. docs/research/plugin-hub-plan.md. 25. docs/research/mistty-as-plugin.md. 26. docs/adr/0035-builtin-memory-module.md
@@ -315,4 +317,3 @@ Survey: [1] §Goal, "Pain points this must answer". [2] §3. [3] §5.1. [4] §7.
 55. plugins/python/mistty-memory/_shared/vibe_hook.py. 56. plugins/javascript/mistty-memory/constants/recall.ts
 59. plugins/javascript/mistty-memory/constants/store.ts. 60. plugins/javascript/mistty-memory/constants/record.ts
 61. plugins/javascript/mistty-memory/_shared/node-floor.ts. 62. plugins/javascript/mistty-memory/README.md
-
