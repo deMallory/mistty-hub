@@ -9,6 +9,7 @@
   "extensions": {
     "ai.mistral.vibe": {
       "schemaVersion": 1,
+      "displayName": "MISTTy Gates",
       "toolNamespace": "mistty_gates"
     }
   }
