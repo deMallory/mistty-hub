@@ -14,6 +14,7 @@ This hub is an unofficial community project: not affiliated with or endorsed by 
 | `mistty-decisions` | Keeps a decision log you can ratify or reverse | Ready |
 | `mistty-gates` | Blocks source edits until you approve the plan | Ready |
 | `mistty-herdr` | Reports session state to a herdr pane | Ready |
+| `mistty-ledger` | Carries context across long sessions through a model you pick; off until config.json has a `url` | Ready |
 | `mistty-hub` | `/hub` menu over the plugins plus the `/hub-tooling` back office | Ready |
 | `mistty-memory` | Recalls the rules that match each message; saves new ones | Ready |
 | `mistty-sandbox` | Runs approved shell commands in an OS sandbox; off until config.toml has `enabled = true` | Ready |

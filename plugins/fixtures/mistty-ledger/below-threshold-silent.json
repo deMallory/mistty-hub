@@ -1,0 +1,84 @@
+{
+  "config": {
+    "model": "fake-ledger-model",
+    "threshold_tokens": 100000
+  },
+  "env": {
+    "MISTTY_LEDGER_URL": "<server>"
+  },
+  "journal": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "please fix the parser in src/parser.py and /repo/src/lexer.py"
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "working on it"
+        },
+        {
+          "tool_calls": [
+            {
+              "function": {
+                "name": "file_system.edit"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "replies": [
+    {
+      "needle": "ledger entry",
+      "content": "{\"summary\": \"Fixed the off-by-one in the parser.\", \"file_paths\": [\"src/parser.py\", \"/repo/src/lexer.py\", \"invented.py\"], \"tool_names\": [\"edit\"]}"
+    }
+  ],
+  "steps": [
+    {
+      "event": {
+        "hook_event_name": "post_agent",
+        "session_id": "s1",
+        "parent_session_id": null,
+        "transcript_path": "<transcript>",
+        "cwd": "/repo",
+        "agent_name": "default",
+        "turn_id": "turn-1",
+        "response_text": "Done."
+      },
+      "expect": {
+        "exit_code": 0,
+        "stdout": "",
+        "state_text": null,
+        "requests": []
+      }
+    },
+    {
+      "event": {
+        "hook_event_name": "pre_agent",
+        "session_id": "s1",
+        "parent_session_id": null,
+        "transcript_path": "<transcript>",
+        "cwd": "/repo",
+        "agent_name": "default",
+        "turn_id": "turn-1",
+        "prompt": "and the lexer?"
+      },
+      "expect": {
+        "exit_code": 0,
+        "stdout": "",
+        "state_text": null,
+        "requests": []
+      }
+    }
+  ]
+}

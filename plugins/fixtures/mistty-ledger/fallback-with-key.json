@@ -1,0 +1,77 @@
+{
+  "config": {
+    "url": "<closed>",
+    "model": "local-model",
+    "threshold_tokens": 5,
+    "fallback": {
+      "url": "<server>",
+      "model": "cloud-model",
+      "api_key_env_var": "LEDGER_TEST_KEY"
+    }
+  },
+  "env": {
+    "LEDGER_TEST_KEY": "test-key"
+  },
+  "journal": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "please fix the parser in src/parser.py and /repo/src/lexer.py"
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "working on it"
+        },
+        {
+          "tool_calls": [
+            {
+              "function": {
+                "name": "file_system.edit"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "replies": [
+    {
+      "needle": "ledger entry",
+      "content": "{\"summary\": \"Fixed the off-by-one in the parser.\", \"file_paths\": [\"src/parser.py\", \"/repo/src/lexer.py\", \"invented.py\"], \"tool_names\": [\"edit\"]}"
+    }
+  ],
+  "steps": [
+    {
+      "event": {
+        "hook_event_name": "post_agent",
+        "session_id": "s1",
+        "parent_session_id": null,
+        "transcript_path": "<transcript>",
+        "cwd": "/repo",
+        "agent_name": "default",
+        "turn_id": "turn-1",
+        "response_text": "Fixed the off-by-one in src/parser.py."
+      },
+      "expect": {
+        "exit_code": 0,
+        "stdout": "",
+        "state_text": "{\n  \"active\": true,\n  \"off_noticed\": false,\n  \"entries\": [\n    {\n      \"index\": 1,\n      \"turn_id\": \"turn-1\",\n      \"summary\": \"Fixed the off-by-one in the parser.\",\n      \"file_paths\": [\n        \"src/parser.py\",\n        \"src/lexer.py\"\n      ],\n      \"tool_names\": [\n        \"edit\"\n      ],\n      \"tokens\": 24\n    }\n  ]\n}",
+        "requests": [
+          {
+            "model": "cloud-model",
+            "authorization": "Bearer test-key"
+          }
+        ]
+      }
+    }
+  ]
+}
