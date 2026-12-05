@@ -1,7 +1,8 @@
 /**
  * The ledger's own model config, read from <store root>/config.json. The
  * MISTTY_LEDGER_URL value overrides url. No url anywhere means the plugin
- * stays off; no default host is ever assumed.
+ * stays off; no default host is ever assumed. Its `api_key_env_var` names the
+ * variable holding the endpoint's bearer key, for a hosted model.
  *
  * The config's `fallback` object names a second endpoint, used only when the
  * first one does not answer: its `url`, its `model` and `api_key_env_var`,
@@ -85,5 +86,6 @@ export const loadConfig = (store: string, envUrl: string | undefined): LedgerCon
     injectionBudgetChars: Math.trunc(numberAt(raw, 'injection_budget_chars')),
     requestTimeoutS: numberAt(raw, 'request_timeout_s'),
     fallback: fallbackOf(raw.fallback),
+    apiKeyEnvVar: text(raw.api_key_env_var),
   };
 };

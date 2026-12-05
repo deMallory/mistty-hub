@@ -24,6 +24,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
+from api_key import api_key
 import ledger
 import ledger_config
 import ledger_model
@@ -50,6 +51,7 @@ def _complete(config: ledger_config.LedgerConfig) -> ledger.CompleteFn:
                 model=config.model,
                 prompt=prompt,
                 timeout_s=config.request_timeout_s,
+                api_key=api_key(config.api_key_env_var),
             )
         # ConnectionError covers a server that hangs up before replying.
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
@@ -57,13 +59,12 @@ def _complete(config: ledger_config.LedgerConfig) -> ledger.CompleteFn:
             fallback = config.fallback
             if fallback is None or isinstance(error, urllib.error.HTTPError):
                 raise
-        key_var = fallback.api_key_env_var
         return ledger_model.chat_complete(
             url=fallback.url,
             model=fallback.model,
             prompt=prompt,
             timeout_s=config.request_timeout_s,
-            api_key=os.environ.get(key_var) if key_var else None,
+            api_key=api_key(fallback.api_key_env_var),
         )
 
     return complete

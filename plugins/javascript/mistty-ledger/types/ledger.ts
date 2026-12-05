@@ -20,6 +20,8 @@ export interface LedgerConfig {
   injectionBudgetChars: number;
   requestTimeoutS: number;
   fallback: Endpoint | null;
+  /** The variable naming the endpoint's bearer key, else null. */
+  apiKeyEnvVar: string | null;
 }
 
 /** One ledger entry as the store holds it; any field may be damaged on disk. */

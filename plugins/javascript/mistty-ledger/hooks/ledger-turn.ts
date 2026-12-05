@@ -16,6 +16,7 @@ import { join, relative } from 'node:path';
 import { nodeFloorMet } from '../_shared/node-floor.ts';
 import { parentSessionId, projectDir, readEvent, type RawEvent } from '../_shared/vibe-hook.ts';
 import { ENV_URL, INJECTION_HEADER, REPLY_RESERVE_TOKENS, STORE_NAME, WRITER_HEADER, offNotice } from '../constants/ledger.ts';
+import { apiKey } from '../lib/api-key.ts';
 import { loadConfig } from '../lib/config.ts';
 import { effectiveThreshold, renderInjection, selectEntries, writeTurnEntry } from '../lib/ledger.ts';
 import { completeFor } from '../lib/model.ts';
@@ -40,8 +41,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const respond = (payload: unknown): void => {
   process.stdout.write(pyDumps(payload));
 };
-
-const readEnv = (name: string): string | undefined => process.env[name];
 
 const transcriptPathOf = (event: RawEvent): string => {
   const path = event.transcript_path;
@@ -103,7 +102,7 @@ const preAgent = async ({ event, store, sessionId, config }: Run): Promise<void>
     return;
   }
 
-  const chosen = await selectEntries({ complete: completeFor(config, readEnv), requestText: prompt, entries });
+  const chosen = await selectEntries({ complete: completeFor(config, apiKey), requestText: prompt, entries });
   const injection = renderInjection(chosen, config.injectionBudgetChars);
 
   if (injection) {
@@ -127,7 +126,7 @@ const postAgent = async ({ event, store, sessionId, config }: Run): Promise<void
   const response = event.response_text;
   const cwd = projectDir(event);
   const entry = await writeTurnEntry({
-    complete: completeFor(config, readEnv),
+    complete: completeFor(config, apiKey),
     turnIndex: nextIndex(state),
     turnId: pyTruthy(event.turn_id) ? pyStr(event.turn_id) : '',
     transcript: turnTranscript(transcriptPath, 'string' === typeof response ? response : ''),

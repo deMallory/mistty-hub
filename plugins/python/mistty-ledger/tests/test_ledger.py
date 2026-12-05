@@ -139,6 +139,7 @@ class LedgerCase(unittest.TestCase):
         self.addCleanup(self._restore_env)
         os.environ["VIBE_HOME"] = str(self.home)
         os.environ.pop("MISTTY_LEDGER_URL", None)
+        os.environ["VIBE_TEST_DISABLE_KEYRING"] = "1"
 
     def _restore_env(self) -> None:
         os.environ.clear()
