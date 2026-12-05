@@ -20,6 +20,7 @@ user-invocable: true
    - mistty-theme-patcher: call `mcp_theme_patcher.list_themes` when the tool is in the session. A row whose stored name is longer than its name is a patched-in theme, the padding bytes mark it. Fallback: "not installed".
    - openwiki: from the hub checkout read `openwiki/.last-update.json` (updatedAt, status) and count `pages` in `openwiki/.page-manifest.json`. Fallback: "no wiki".
    - mistty-herdr: list `~/.vibe/mistty-hub/herdr/` and read the small per-pane JSON files there. Fallback: "no panes reported".
+   - mistty-ledger: read `~/.vibe/mistty-hub/mistty-ledger/config.json` (url, model, fallback url and model; never print a key) and count the files in its `sessions/`. Fallback: "no url, ledger off".
    - mistty-tmux: inside tmux run `tmux show-options -p -v '@mistty_state'`; tmux answering "invalid option" means no state is set. Fallback: "outside tmux".
    - mistty-style, mistty-checks, mistty-skills: nothing persisted, the state is per session. No probe; one benefit line each.
 4. Emit ONE report: a markdown table, one row per plugin, columns State |
