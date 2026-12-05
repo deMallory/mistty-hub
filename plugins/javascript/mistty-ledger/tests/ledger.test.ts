@@ -52,7 +52,7 @@ class Case {
   readonly store = join(this.home, 'mistty-hub', 'mistty-ledger');
   readonly sessionDir = join(this.root, 'unified', 's1');
   readonly journal = join(this.sessionDir, 'journal', '0000000000000001.jsonl');
-  readonly env: NodeJS.ProcessEnv = { ...process.env, VIBE_HOME: this.home };
+  readonly env: NodeJS.ProcessEnv = { ...process.env, VIBE_HOME: this.home, VIBE_TEST_DISABLE_KEYRING: '1' };
 
   constructor() {
     mkdirSync(join(this.sessionDir, 'journal'), { recursive: true });

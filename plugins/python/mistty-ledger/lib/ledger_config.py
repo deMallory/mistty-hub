@@ -3,7 +3,8 @@
 The model and the endpoint come from the plugin's own
 <store root>/mistty-ledger/config.json. The MISTTY_LEDGER_URL environment
 variable overrides url. No url anywhere means the plugin stays off; no default
-host is ever assumed, in code, tests or docs.
+host is ever assumed, in code, tests or docs. Its `api_key_env_var` names
+the variable holding the endpoint's bearer key, for a hosted model.
 
 The config's `fallback` object names a second endpoint, used only when the
 first one does not answer: its `url`, its `model` and `api_key_env_var`, the
@@ -36,7 +37,8 @@ DEFAULTS: dict[str, Any] = {
 
 @dataclass(frozen=True)
 class Endpoint:
-    """A second endpoint; the key is read from the environment at call time."""
+    """A second endpoint; the key is read at call time, from the environment
+    first, then from Vibe's keyring."""
 
     url: str
     model: str
@@ -55,6 +57,7 @@ class LedgerConfig:
     injection_budget_chars: int
     request_timeout_s: float
     fallback: Endpoint | None = None
+    api_key_env_var: str | None = None
 
 
 def _number(raw: dict[str, Any], key: str) -> Any:
@@ -96,6 +99,7 @@ def load_config(store: Path) -> LedgerConfig | None:
         injection_budget_chars=int(_number(raw, "injection_budget_chars")),
         request_timeout_s=float(_number(raw, "request_timeout_s")),
         fallback=_fallback(raw.get("fallback")),
+        api_key_env_var=_text(raw.get("api_key_env_var")),
     )
 
 

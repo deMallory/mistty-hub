@@ -100,14 +100,20 @@ export const isSilent = (error: unknown): boolean => {
 
 /**
  * The model call the engine is handed: the configured endpoint, and the
- * fallback endpoint only when the first one is silent. The fallback key is
- * read from its named variable at call time, through readEnv, and only ever
- * sent to the fallback url.
+ * fallback endpoint only when the first one is silent. Each endpoint's key is
+ * read from its named variable at call time, through readKey, and only ever
+ * sent to its own url.
  */
-export const completeFor = (config: LedgerConfig, readEnv: (name: string) => string | undefined): CompleteFn =>
+export const completeFor = (config: LedgerConfig, readKey: (name: string | null) => string | null): CompleteFn =>
   async prompt => {
     try {
-      return await chatComplete({ url: config.url, model: config.model, prompt, timeoutS: config.requestTimeoutS });
+      return await chatComplete({
+        url: config.url,
+        model: config.model,
+        prompt,
+        timeoutS: config.requestTimeoutS,
+        apiKey: readKey(config.apiKeyEnvVar),
+      });
     } catch (error) {
       // An error reply is an answer: only a silent endpoint falls back.
       if (null === config.fallback || !isSilent(error)) {
@@ -122,6 +128,6 @@ export const completeFor = (config: LedgerConfig, readEnv: (name: string) => str
       model,
       prompt,
       timeoutS: config.requestTimeoutS,
-      apiKey: apiKeyEnvVar ? readEnv(apiKeyEnvVar) : null,
+      apiKey: readKey(apiKeyEnvVar),
     });
   };

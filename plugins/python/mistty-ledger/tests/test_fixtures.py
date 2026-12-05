@@ -121,6 +121,7 @@ class LedgerFixtures(unittest.TestCase):
             if key not in {"MISTTY_LEDGER_URL", "PLUGIN_DATA"}
         }
         env["VIBE_HOME"] = str(home)
+        env["VIBE_TEST_DISABLE_KEYRING"] = "1"
         env.update(fixture.get("env", {}))
 
         store.mkdir(parents=True)

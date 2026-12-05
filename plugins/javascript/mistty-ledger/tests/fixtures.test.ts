@@ -156,7 +156,7 @@ const runFixture = async (name: string): Promise<void> => {
 
     delete env.MISTTY_LEDGER_URL;
     delete env.PLUGIN_DATA;
-    Object.assign(env, { VIBE_HOME: home }, fixture.env);
+    Object.assign(env, { VIBE_HOME: home, VIBE_TEST_DISABLE_KEYRING: '1' }, fixture.env);
 
     mkdirSync(store, { recursive: true });
 
