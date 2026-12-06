@@ -203,6 +203,8 @@ class Record(unittest.TestCase):
 
         self.assertIn("Have the reviewer subagent check it", reason or "")
         self.assertIn(text, reason or "")
+        self.assertNotIn("..", reason or "")
+        self.assertIn("`[tools.task] allowlist`", reason or "")
         self.assertTrue(record.causal_asked)
         self.assertIsNone(tc.refusal(record, text))
 
@@ -227,6 +229,26 @@ class Record(unittest.TestCase):
         self.assertIn("no test command ran in this turn", reason or "")
         self.assertIn("You cited 512cdde", reason or "")
         self.assertIn("src/lib.rs", reason or "")
+
+
+    def test_a_sentence_without_an_end_mark_still_gets_one(self) -> None:
+        self.assertEqual(tc.stopped("the suite failed because the parser"), "the suite failed because the parser.")
+        self.assertEqual(tc.stopped("the suite failed because the parser."), "the suite failed because the parser.")
+        self.assertEqual(tc.stopped("did it fail?"), "did it fail?")
+
+    def test_the_record_follows_the_home_the_journal_reads(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.addCleanup(os.environ.pop, "VIBE_HOME", None)
+            self.addCleanup(os.environ.pop, "PLUGIN_DATA", None)
+
+            os.environ["VIBE_HOME"] = str(root / "chosen")
+            os.environ["PLUGIN_DATA"] = str(root / "chosen" / "logs" / "data" / "s" / "p")
+            self.assertEqual(tc.record_path(tc.SessionId("s1")), root / "chosen" / "mistty-hub" / "checks" / "s1.json")
+
+            os.environ.pop("VIBE_HOME")
+            os.environ["PLUGIN_DATA"] = str(root / "other" / "logs" / "data" / "s" / "p")
+            self.assertEqual(tc.record_path(tc.SessionId("s1")), root / "other" / "mistty-hub" / "checks" / "s1.json")
 
 
 class Hook(unittest.TestCase):

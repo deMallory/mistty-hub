@@ -57,16 +57,24 @@ Both suites are green now. The suite failed because the parser dropped trailing
 newlines.
 You flagged this causal claim: The suite failed because the parser dropped
 trailing newlines. Have the reviewer subagent check it (`task`, agent
-`reviewer`), then report its verdict, or drop the cause.
+`reviewer`), then report its verdict, or drop the cause. That call asks for
+approval unless `reviewer` sits in `[tools.task] allowlist`.
 ```
 
-After the `task` call with agent `reviewer`, `reviewer_pass` is true and the record holds the flagged sentence:
+That `task` call is the one prompt in this flow. Vibe's `task` tool asks for every agent but `explore`, so the reviewer asks the first time; add it to the allow list in the config and it runs without asking:
+
+```toml
+[tools.task]
+allowlist = ["explore", "reviewer"]
+```
+
+The answer the prompt is about lands in the session journal as an approval, which is the same counter `asks` reads below, so an allow-listed reviewer keeps that count down. After the `task` call with agent `reviewer`, `reviewer_pass` is true and the record holds the flagged sentence:
 
 ```json
 {"untested_edits": [], "ran_tests": false, "last_test_failed": false, "retries": 1, "turn_started_at": 1796000000000, "asks": 0, "claimed_numbers": [], "claimed_shas": [], "seen_numbers": [], "seen_shas": [], "mutation": null, "mutation_asked": false, "read_bytes": 0, "reads_truncated": 0, "causal_claim": "The suite failed because the parser dropped trailing newlines.", "causal_asked": true, "reviewer_pass": true}
 ```
 
-Three things the record shows. The 42/42 and the 512cdde are the claim beside the evidence: the answer cited them and the turn's tool output carried them, so neither is asked about. `asks` is read from the session journal at turn end, not from any hook event, and a fixture seeds that journal to replay a rate. `turn_started_at` is the wall clock, and a replay fixture pins it with `MISTTY_CHECKS_NOW_MS` so the record text is asserted exactly.
+Three things the record shows. The 42/42 and the 512cdde are the claim beside the evidence: the answer cited them and the turn's tool output carried them, so neither is asked about. `asks` is read from the session journal at turn end, not from any hook event: the journal's newest generation that holds approval lines is the one counted, and the rate row divides that count by the window the journal's first and last record give (`ask_rate`, asks per active hour). `turn_started_at` is the wall clock, and a replay fixture pins it with `MISTTY_CHECKS_NOW_MS` so the record text is asserted exactly.
 
 ## Why it works this way
 

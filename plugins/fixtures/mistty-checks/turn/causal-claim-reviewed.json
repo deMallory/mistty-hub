@@ -24,7 +24,7 @@
         "exit_code": 0,
         "reply": {
           "decision": "deny",
-          "reason": "You flagged this causal claim: The suite failed because the parser dropped trailing newlines.. Have the reviewer subagent check it (`task`, agent `reviewer`), then report its verdict, or drop the cause."
+          "reason": "You flagged this causal claim: The suite failed because the parser dropped trailing newlines. Have the reviewer subagent check it (`task`, agent `reviewer`), then report its verdict, or drop the cause. That call asks for approval unless `reviewer` sits in `[tools.task] allowlist`."
         },
         "record": "{\"untested_edits\": [], \"ran_tests\": false, \"last_test_failed\": false, \"retries\": 1, \"turn_started_at\": 1796000000000, \"asks\": 0, \"claimed_numbers\": [], \"claimed_shas\": [], \"seen_numbers\": [], \"seen_shas\": [], \"mutation\": null, \"mutation_asked\": false, \"read_bytes\": 0, \"reads_truncated\": 0, \"causal_claim\": \"The suite failed because the parser dropped trailing newlines.\", \"causal_asked\": true, \"reviewer_pass\": false}"
       }

@@ -3,7 +3,7 @@
  * twin's lib/claims.py.
  *
  * Pure functions over text: no event, no clock, no file, so every shape they
- * read has a row of its own in tests/claims.test.ts, and the false-positive
+ * read has a row of its own in tests/checks.test.ts, and the false-positive
  * rate C-40 kills the slice on is measured on these rows.
  */
 

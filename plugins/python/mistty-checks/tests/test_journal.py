@@ -67,10 +67,31 @@ class AskCount(unittest.TestCase):
         self.write_journal([approval(3000), '{"type":"callback_registered","payload":', "not json"])
         self.assertEqual(journal.asks_since(SESSION, 3000), 1)
 
-    def test_only_the_newest_generation_is_read(self) -> None:
+    def test_the_newest_generation_that_holds_approvals_is_the_one_counted(self) -> None:
         self.write_journal([approval(3000)], generation="0000000000000001")
         self.write_journal([approval(4000)], generation="0000000000000002")
         self.assertEqual(journal.asks_since(SESSION, 0), 1)
+
+    def test_an_empty_newest_generation_falls_back_to_the_one_before_it(self) -> None:
+        self.write_journal([approval(3000), approval(4000), approval(5000)], generation="0000000000000001")
+        self.write_journal([], generation="0000000000000002")
+        self.assertEqual(journal.asks_since(SESSION, 4000), 2)
+        self.assertEqual(journal.asks_since(SESSION, 6000), 0)
+
+    def test_two_empty_generations_later_the_approvals_are_still_counted(self) -> None:
+        self.write_journal([approval(3000)], generation="0000000000000001")
+        self.write_journal([], generation="0000000000000002")
+        self.write_journal([], generation="0000000000000003")
+        self.assertEqual(journal.asks_since(SESSION, 0), 1)
+
+    def test_the_rate_is_the_count_over_the_window_the_journal_bounds_give(self) -> None:
+        self.write_journal([approval(1000), approval(2000), approval(3000)])
+        first, last = 1000, 3000
+        asks = journal.asks_since(SESSION, first)
+        self.assertEqual(asks, 3)
+        self.assertEqual(journal.ask_rate(asks, last - first), 3 * 3_600_000 / 2000)
+        self.assertEqual(journal.ask_rate(0, 3_600_000), 0.0)
+        self.assertEqual(journal.ask_rate(6, 0), 0.0)
 
     def test_a_callback_that_is_not_an_approval_is_not_an_ask(self) -> None:
         self.write_journal([

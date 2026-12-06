@@ -304,9 +304,13 @@ const MUTATION_REASON =
   'see them pass, and show the diff is back. Write one `mutation: broke=<cmd> red=<what you ' +
   'saw> revert=<sha> green=<what you saw> diff=<clean>` line, or say why the check cannot run.';
 
+/** The sentence with one end mark, so a reason that follows it never doubles it. */
+const stopped = (sentence: string): string => (sentence.endsWith('.') || sentence.endsWith('!') || sentence.endsWith('?') ? sentence : `${sentence}.`);
+
 const CAUSAL_REASON = (sentence: string): string =>
-  `You flagged this causal claim: ${sentence}. Have the reviewer subagent check it ` +
-  '(`task`, agent `reviewer`), then report its verdict, or drop the cause.';
+  `You flagged this causal claim: ${stopped(sentence)} Have the reviewer subagent check it ` +
+  '(`task`, agent `reviewer`), then report its verdict, or drop the cause. That call asks ' +
+  'for approval unless `reviewer` sits in `[tools.task] allowlist`.';
 
 const TOKEN_REASON = (token: string): string =>
   `You cited ${token}, and no tool input or output in this turn shows it. ` +
@@ -446,11 +450,6 @@ export const dumpRecord = (record: TurnRecord): string => {
   return pyJson(ordered);
 };
 
-/**
- * The saved record, taking over any key the file holds as it stands. A value
- * of the wrong type throws, like the Python twin crashing on it later: the
- * envelope then exits 0 with no output, so a damaged record never blocks.
- */
 /** The saved string list, or the fresh default when the file has no such key. */
 const stringList = (saved: Record<string, unknown>, key: string, fallback: string[]): string[] => {
   if (!(key in saved)) {
@@ -512,6 +511,11 @@ const isText = (value: unknown): value is string => 'string' === typeof value;
 const isTextRecord = (value: unknown): value is Record<string, string> =>
   isRecord(value) && Object.values(value).every(item => 'string' === typeof item);
 
+/**
+ * The saved record, taking over any key the file holds as it stands. A value
+ * of the wrong type throws, like the Python twin crashing on it later: the
+ * envelope then exits 0 with no output, so a damaged record never blocks.
+ */
 export const loadRecord = (text: string | null): TurnRecord => {
   const record = freshRecord();
 

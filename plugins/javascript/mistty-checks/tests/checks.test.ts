@@ -23,7 +23,7 @@ import {
   type TurnRecord,
 } from '../lib/checks.ts';
 import { causalClaim, claimsFix, mutationLine, numbers, shas } from '../lib/claims.ts';
-import { asksSince } from '../lib/journal.ts';
+import { askRate, asksSince } from '../lib/journal.ts';
 
 /** Records a bash tool call the way the hook does. */
 const bash = (record: TurnRecord, command: string, returncode = 0, stdout = ''): void => {
@@ -280,6 +280,8 @@ test('a causal claim is refused until the reviewer pass ran', () => {
   const reason = refusal(record, text);
 
   assert.match(reason ?? '', /Have the reviewer subagent check it/);
+  assert.ok(!(reason ?? '').includes('..'), reason ?? '');
+  assert.match(reason ?? '', /`\[tools\.task\] allowlist`/);
   assert.equal(true, record.causal_asked);
   assert.equal(null, refusal(record, text));
 
@@ -336,7 +338,7 @@ test('the clock a turn starts on can be pinned', () => {
   assert.ok(0 < nowMs(undefined));
 });
 
-test('the ask count reads the newest journal generation since the turn started', () => {
+test('the ask count reads the newest generation that holds approvals', () => {
   const home = mkdtempSync(join(tmpdir(), 'mistty-checks-journal-'));
 
   try {
@@ -355,6 +357,13 @@ test('the ask count reads the newest journal generation since the turn started',
     assert.equal(1, asksSince(home, 's1', 0));
     assert.equal(0, asksSince('nowhere', 's1', 0));
     assert.equal(0, asksSince(home, 's1', null));
+
+    writeFileSync(join(folder, '0000000000000002.jsonl'), '', 'utf8');
+    assert.equal(5, asksSince(home, 's1', 0));
+    assert.equal(2, asksSince(home, 's1', 4000));
+    assert.equal(0, asksSince(home, 's1', 6000));
+    assert.equal(2 * 3_600_000 / 2000, askRate(2, 2000));
+    assert.equal(0, askRate(6, 0));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

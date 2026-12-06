@@ -21,6 +21,8 @@ from pathlib import Path
 # bounded whatever the session has written before it.
 TAIL_BYTES = 1024 * 1024
 
+MS_PER_HOUR = 3_600_000
+
 SAFE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
 
 
@@ -56,13 +58,12 @@ def journal_folder(session_id: str) -> Path:
     return home_dir() / "logs" / "session" / "unified" / safe_token(session_id) / "journal"
 
 
-def newest_generation(folder: Path) -> Path | None:
-    """The newest journal file, whose names are zero-padded and sort as written."""
+def generations(folder: Path) -> list[Path]:
+    """Every journal file, newest first; the names are zero-padded and sort as written."""
     try:
-        generations = sorted(folder.glob("*.jsonl"))
+        return sorted(folder.glob("*.jsonl"), reverse=True)
     except OSError:
-        return None
-    return generations[-1] if generations else None
+        return []
 
 
 def tail_lines(path: Path, limit: int = TAIL_BYTES) -> list[str]:
@@ -96,14 +97,24 @@ def approval_created_at(line: str) -> int | None:
 
 
 def asks_since(session_id: str, started_at_ms: int | None) -> int:
-    """How many approvals the session's newest journal registered since the turn started."""
+    """How many approvals the session registered since the turn started.
+
+    Generations are read newest first and the first one holding approval lines
+    is the one counted. A session that just opened a generation has an empty
+    newest file beside the tail of the turn that just ran, so a newest-only
+    read counts zero on exactly the long sessions C-26 measures.
+    """
     if started_at_ms is None:
         return 0
-    newest = newest_generation(journal_folder(session_id))
-    if newest is None:
-        return 0
-    return sum(
-        1
-        for line in tail_lines(newest)
-        if (created := approval_created_at(line)) is not None and created >= started_at_ms
-    )
+    for path in generations(journal_folder(session_id)):
+        created = [
+            at for line in tail_lines(path) if (at := approval_created_at(line)) is not None
+        ]
+        if created:
+            return sum(1 for at in created if at >= started_at_ms)
+    return 0
+
+
+def ask_rate(asks: int, window_ms: int) -> float:
+    """Asks per active hour over the window the journal bounds give, 0 for no window."""
+    return 0.0 if window_ms <= 0 else asks * MS_PER_HOUR / window_ms

@@ -16,6 +16,8 @@ import { closeSync, openSync, readSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+const MS_PER_HOUR = 3600000;
+
 /** The tail a count reads. A turn writes far less than this. */
 export const TAIL_BYTES = 1024 * 1024;
 
@@ -60,14 +62,16 @@ export const safeToken = (value: string): string => value.replace(/[^A-Za-z0-9_.
 export const journalFolder = (home: string, sessionId: string): string =>
   join(home, 'logs', 'session', 'unified', safeToken(sessionId), 'journal');
 
-/** The newest journal file, whose names are zero-padded and sort as written. */
-export const newestGeneration = (folder: string): string | null => {
+/** Every journal file, newest first; the names are zero-padded and sort as written. */
+export const generations = (folder: string): string[] => {
   try {
-    const generations = readdirSync(folder).filter(name => name.endsWith('.jsonl')).sort();
-
-    return 0 === generations.length ? null : join(folder, generations[generations.length - 1] as string);
+    return readdirSync(folder)
+      .filter(name => name.endsWith('.jsonl'))
+      .sort()
+      .reverse()
+      .map(name => join(folder, name));
   } catch {
-    return null;
+    return [];
   }
 };
 
@@ -124,22 +128,33 @@ export const approvalCreatedAt = (line: string): number | null => {
   return routing.createdAt;
 };
 
-/** How many approvals the session's newest journal registered since the turn started. */
+/**
+ * How many approvals the session registered since the turn started.
+ *
+ * Generations are read newest first and the first one holding approval lines
+ * is the one counted. A session that just opened a generation has an empty
+ * newest file beside the tail of the turn that just ran, so a newest-only read
+ * counts zero on exactly the long sessions C-26 measures.
+ */
 export const asksSince = (home: string, sessionId: string, startedAtMs: number | null): number => {
   if (null === startedAtMs) {
     return 0;
   }
-  const newest = newestGeneration(journalFolder(home, sessionId));
 
-  if (null === newest) {
-    return 0;
+  for (const path of generations(journalFolder(home, sessionId))) {
+    const created = tailText(path)
+      .split('\n')
+      .map(line => approvalCreatedAt(line))
+      .filter((at): at is number => null !== at);
+
+    if (0 < created.length) {
+      return created.filter(at => at >= startedAtMs).length;
+    }
   }
 
-  return tailText(newest)
-    .split('\n')
-    .reduce((total, line) => {
-      const created = approvalCreatedAt(line);
-
-      return null !== created && created >= startedAtMs ? total + 1 : total;
-    }, 0);
+  return 0;
 };
+
+/** Asks per active hour over the window the journal bounds give, 0 for no window. */
+export const askRate = (asks: number, windowMs: number): number =>
+  0 >= windowMs ? 0 : (asks * MS_PER_HOUR) / windowMs;

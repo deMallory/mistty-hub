@@ -121,8 +121,10 @@ MUTATION_REASON = (
 )
 
 CAUSAL_REASON = (
-    "You flagged this causal claim: {sentence}. Have the reviewer subagent check it "
-    "(`task`, agent `reviewer`), then report its verdict, or drop the cause."
+    "You flagged this causal claim: {sentence} "
+    "Have the reviewer subagent check it (`task`, agent `reviewer`), then report its "
+    "verdict, or drop the cause. That call asks for approval unless `reviewer` sits in "
+    "`[tools.task] allowlist`."
 )
 
 # One send-back names a few tokens, not every number the answer carried.
@@ -344,7 +346,7 @@ def refusal(record: Record, final_text: str) -> str | None:
     )
     sentence = claims.causal_claim(final_text)
     if sentence and not record.reviewer_pass and not record.causal_asked:
-        reasons.append(CAUSAL_REASON.format(sentence=sentence))
+        reasons.append(CAUSAL_REASON.format(sentence=stopped(sentence)))
         record.causal_asked = True
     if record.untested_edits:
         files = ", ".join(sorted(record.untested_edits))
@@ -353,6 +355,11 @@ def refusal(record: Record, final_text: str) -> str | None:
             "Run the tests that cover them before you finish, or say why they cannot run."
         )
     return "\n\n".join(reasons) or None
+
+
+def stopped(sentence: str) -> str:
+    """The sentence with one end mark, so a reason that follows it never doubles it."""
+    return sentence if sentence.endswith((".", "!", "?")) else f"{sentence}."
 
 
 def sent_back(record: Record) -> None:
@@ -370,9 +377,9 @@ def parse_session_id(raw: object) -> SessionId | None:
 
 
 def record_path(session_id: SessionId) -> Path:
-    home = Path(os.environ.get("VIBE_HOME") or Path.home() / ".vibe").expanduser()
+    """The record file, under the one home the journal reader resolves."""
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", session_id)
-    return home / "mistty-hub" / "checks" / f"{safe}.json"
+    return journal.home_dir() / "mistty-hub" / "checks" / f"{safe}.json"
 
 
 # The keys the record file carries, in the order it writes them. The
