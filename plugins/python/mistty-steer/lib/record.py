@@ -20,11 +20,19 @@ from steps import Step
 
 JOINED = "joined"
 RECORDED_ONLY = "recorded_only"
+QUEUED_ONLY = "queued_only"
 REFUSED_BEFORE_STEP_2 = "refused_before_step_2"
 RATE_LIMITED = "rate_limited"
 NO_STEP_COUNTER = "no_step_counter"
 OUTCOMES = frozenset(
-    {JOINED, RECORDED_ONLY, REFUSED_BEFORE_STEP_2, RATE_LIMITED, NO_STEP_COUNTER}
+    {
+        JOINED,
+        RECORDED_ONLY,
+        QUEUED_ONLY,
+        REFUSED_BEFORE_STEP_2,
+        RATE_LIMITED,
+        NO_STEP_COUNTER,
+    }
 )
 STEER = "steer"
 GRANT = "grant"

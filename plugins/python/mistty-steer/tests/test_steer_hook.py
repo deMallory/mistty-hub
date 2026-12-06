@@ -92,6 +92,9 @@ class HookCase(unittest.TestCase):
         )
 
     def seed_join(self, at_ms: int, holder: str = GOV) -> None:
+        self.seed_steer(at_ms, "joined", holder)
+
+    def seed_steer(self, at_ms: int, outcome: str, holder: str = GOV) -> None:
         line = {
             "ts": stamp(at_ms),
             "kind": "steer",
@@ -100,7 +103,7 @@ class HookCase(unittest.TestCase):
             "grant_id": "g" * 16,
             "granted": True,
             "step": 2,
-            "outcome": "joined",
+            "outcome": outcome,
             "turn_id": TURN,
         }
         self.store.mkdir(parents=True, exist_ok=True)
@@ -125,11 +128,18 @@ class HookCase(unittest.TestCase):
         event.update(overrides)
         return event
 
-    def post_event(self, status: str = "success", **overrides: Any) -> dict[str, Any]:
+    def post_event(
+        self,
+        status: str = "success",
+        tool_output: dict[str, Any] | None = None,
+        **overrides: Any,
+    ) -> dict[str, Any]:
         event = self.pre_event(**overrides)
         event["hook_event_name"] = "post_tool"
         event["tool_status"] = status
         event["tool_call_id"] = "call-1"
+        if tool_output is not None:
+            event["tool_output"] = tool_output
         return event
 
 
@@ -154,7 +164,7 @@ class SteerHook(HookCase):
         self.assertEqual(before.returncode, 0, before.stderr)
         self.assertEqual(before.stdout, "")
         self.assertEqual(self.appended(), [])
-        after = self.run_hook(self.post_event())
+        after = self.run_hook(self.post_event(tool_output={"queued": False}))
         self.assertEqual(after.returncode, 0, after.stderr)
         lines = self.appended()
         self.assertEqual(len(lines), 1)
@@ -162,6 +172,25 @@ class SteerHook(HookCase):
         self.assertTrue(lines[0]["granted"])
         self.assertEqual(lines[0]["grant_id"], "g" * 16)
         self.assertEqual(lines[0]["step"], 2)
+
+    def test_a_word_the_app_server_queued_is_not_recorded_as_a_join(self) -> None:
+        self.write_grant(LEAD)
+        self.write_step(LEAD, 2, TURN)
+        done = self.run_hook(self.post_event(tool_output={"queued": True}))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        lines = self.appended()
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0]["outcome"], "queued_only")
+        self.assertTrue(lines[0]["granted"])
+        self.assertEqual(lines[0]["step"], 2)
+
+    def test_a_queued_word_leaves_the_caps_unspent(self) -> None:
+        self.write_grant(LEAD)
+        self.seed_steer(NOW - MINUTE, "queued_only")
+        done = self.run_hook(self.pre_event())
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout, "")
+        self.assertEqual(len(self.appended()), 1)
 
     def test_a_cap_refuses_a_second_steer_within_five_minutes(self) -> None:
         self.write_grant(LEAD)

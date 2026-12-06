@@ -7,9 +7,11 @@ is needed.
 
 pre_tool denies the call when the target holds no live grant or the caps are
 spent, and records the attempt. post_tool counts the steps of the turn the call
-belongs to, and records the join when the app server accepted the steer; a
-refusal the app server makes is recorded by the app server, which is where the
-step comparison lives.
+belongs to, and records where the app server put the word: a steer that joined
+a hold answers `queued: false` and is a join, one that waited behind a turn
+answers true and is `queued_only`, so the kill line counts no queue landing as
+a join. A refusal the app server makes is recorded by the app server, which is
+where the step comparison lives.
 
 A broken plugin must never block a turn except to deny: every other error exits
 0 with no output and the traceback on stderr.
@@ -73,6 +75,7 @@ class Call:
     subagent: bool
     tool: str | None
     tool_input: dict[str, Any]
+    tool_output: dict[str, Any]
     tool_status: str
 
     @classmethod
@@ -83,6 +86,7 @@ class Call:
         transcript = event.get("transcript_path")
         status = event.get("tool_status")
         tool_input = event.get("tool_input")
+        tool_output = event.get("tool_output")
         return cls(
             point=point if isinstance(point, str) else "",
             session_id=(
@@ -93,6 +97,7 @@ class Call:
             subagent=parent_session_id(event) is not None,
             tool=leaf_tool_name(event),
             tool_input=tool_input if isinstance(tool_input, dict) else {},
+            tool_output=tool_output if isinstance(tool_output, dict) else {},
             tool_status=status if isinstance(status, str) else "",
         )
 
@@ -177,7 +182,7 @@ def before(call: Call, store: Path, now_ms: int) -> None:
 
 
 def after(call: Call, store: Path, now_ms: int) -> None:
-    """Count this call's step, and record the join the app server accepted."""
+    """Count this call's step, and record where the app server put the word."""
     count_step(call, store, now_ms)
     steering, target = steer_target(call)
     if not steering or target is None or call.tool_status != "success":
@@ -191,9 +196,19 @@ def after(call: Call, store: Path, now_ms: int) -> None:
             target=target,
             grant=grants.live_for(store, target, now_ms),
             step=step,
-            outcome=record.JOINED,
+            outcome=record.QUEUED_ONLY if took_the_queue(call) else record.JOINED,
         ),
     )
+
+
+def took_the_queue(call: Call) -> bool:
+    """Whether the app server answered that the word waited behind a turn.
+
+    The tool answers the route it took: a steer that joined a hold answers
+    `queued: false`, and a word that waited for the next turn answers true. A
+    response with no route reads as delivered, as the line always did.
+    """
+    return call.tool_output.get("queued") is True
 
 
 def count_step(call: Call, store: Path, now_ms: int) -> None:
