@@ -11,11 +11,21 @@
 
 import { nodeFloorMet } from '../_shared/node-floor.ts';
 import { readEvent, writeReply } from '../_shared/vibe-hook.ts';
-import { answerTurnEvent, parseEvent, RecordStore, recordHome, recordPath } from '../lib/checks.ts';
+import {
+  answerTurnEvent,
+  nowMs,
+  parseEvent,
+  RecordStore,
+  recordHome,
+  recordPath,
+} from '../lib/checks.ts';
+import { vibeHome } from '../lib/journal.ts';
 
 /**
- * Reads one event, answers it against the session's record, prints the
- * reply when there is one. VIBE_HOME is read here, once, and nowhere else.
+ * Reads one event, answers it against the session's record, prints the reply
+ * when there is one. The home and the clock are read here, once, and nowhere
+ * else: PLUGIN_DATA recovers the home when VIBE_HOME is unset, and
+ * MISTTY_CHECKS_NOW_MS pins the clock for a replay fixture.
  */
 const main = async (): Promise<void> => {
   if (!nodeFloorMet(process.versions.node)) {
@@ -28,8 +38,12 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  const store = new RecordStore({ home: recordHome(process.env.VIBE_HOME) });
-  const reply = answerTurnEvent(event, store, recordPath(store.home, event.sessionId));
+  const home = vibeHome(process.env.VIBE_HOME, process.env.PLUGIN_DATA);
+  const store = new RecordStore({ home: recordHome(home) });
+  const reply = answerTurnEvent(event, store, recordPath(store.home, event.sessionId), {
+    vibeHome: home,
+    now: nowMs(process.env.MISTTY_CHECKS_NOW_MS),
+  });
 
   if (null !== reply) {
     writeReply(reply);
