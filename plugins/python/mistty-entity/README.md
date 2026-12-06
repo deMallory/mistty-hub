@@ -1,6 +1,6 @@
 # mistty-entity
 
-Runs the Scribe job once per finished turn: the turn is split into numbered spans, one grammar-bound call returns typed facts that cite those span ids, and the result is recorded with whether the strict parse held. The facts are `claim`, `test`, `risk` and `wait`, and a risk carries no value. Nothing is injected into the turn and no call is judged.
+Runs the Scribe job once per finished turn: the turn is split into numbered spans, one grammar-bound call returns typed facts that cite those span ids, and the result is recorded with whether the strict parse held. The facts are `claim`, `test`, `risk` and `wait`; a risk carries no value of its own, so a value sent with one is dropped, while a value outside `ok` or `bad` is still a fallback. Nothing is injected into the turn and no call is judged.
 
 Set the endpoint in `~/.vibe/mistty-hub/mistty-entity/config.json`: `url` (an OpenAI-compatible chat endpoint), `name` (the model, Mistral Small 4 by default) and `api_key_env_var` for a hosted model. A local server needs no key: leave the key variable out. `MISTTY_ENTITY_URL` overrides `url`. With no url the plugin stays off and says so once per session.
 
