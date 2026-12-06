@@ -39,15 +39,21 @@ class Command(unittest.TestCase):
         self.store = self.home / "mistty-hub" / "mistty-pilot"
 
     def freeze(self, worktree: Path | None = None) -> subprocess.CompletedProcess[str]:
-        tasks = [
-            {
-                "task_id": "T1",
-                "run_order": 1,
-                "repo": "hub",
-                "worktree": str(worktree or self.worktree),
-                "domain": "core",
-            }
-        ]
+        return self.freeze_tasks(
+            [
+                {
+                    "task_id": "T1",
+                    "run_order": 1,
+                    "repo": "hub",
+                    "worktree": str(worktree or self.worktree),
+                    "domain": "core",
+                }
+            ]
+        )
+
+    def freeze_tasks(
+        self, tasks: list[dict[str, object]]
+    ) -> subprocess.CompletedProcess[str]:
         path = self.home / "tasks.json"
         path.write_text(json.dumps(tasks), encoding="utf-8")
         return run(
@@ -70,9 +76,14 @@ class Command(unittest.TestCase):
             "".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8"
         )
 
-    def steer(self, outcome: str = "joined", target: str = "sess-a") -> dict[str, object]:
+    def steer(
+        self,
+        outcome: str = "joined",
+        target: str = "sess-a",
+        at: str = "2026-01-02T10:00:00Z",
+    ) -> dict[str, object]:
         return {
-            "ts": "2026-01-02T10:00:00Z",
+            "ts": at,
             "kind": "steer",
             "holder_session_id": "gov-1",
             "target_session_id": target,
@@ -164,9 +175,8 @@ class Command(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
         self.assertIn("needs --proof-kind", done.stderr)
 
-    def test_task_outcome_records_a_revert_failure(self) -> None:
+    def test_a_failure_without_a_proof_time_exits_two(self) -> None:
         self.assertEqual(self.freeze().returncode, 0)
-        self.write_steers([self.steer()])
 
         done = run(
             [
@@ -183,6 +193,31 @@ class Command(unittest.TestCase):
             self.home,
         )
 
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("needs --proof-at", done.stderr)
+        self.assertFalse((self.store / "outcomes.jsonl").exists())
+
+    def test_task_outcome_records_a_revert_failure(self) -> None:
+        self.assertEqual(self.freeze().returncode, 0)
+        self.write_steers([self.steer()])
+
+        done = run(
+            [
+                "task-outcome",
+                "T1",
+                "failure",
+                "--proof-kind",
+                "revert",
+                "--proof-ref",
+                "512cdde",
+                "--proof-at",
+                "2026-12-01T10:06:00Z",
+                "--session",
+                "sess-a",
+            ],
+            self.home,
+        )
+
         self.assertEqual(done.returncode, 0, done.stderr)
         record = json.loads(
             (self.store / "outcomes.jsonl").read_text(encoding="utf-8").splitlines()[0]
@@ -190,9 +225,67 @@ class Command(unittest.TestCase):
         self.assertEqual(record["outcome"], "failure")
         self.assertEqual(record["proof"]["kind"], "revert")
         self.assertEqual(record["proof"]["ref"], "512cdde")
-        self.assertEqual(record["proof"]["at"], record["ts"])
+        self.assertEqual(record["proof"]["at"], "2026-12-01T10:06:00Z")
         self.assertTrue(record["damage"]["seen"])
         self.assertEqual(record["damage"]["source"], "proof")
+
+    def test_kill_line_stays_clear_when_a_steer_follows_a_dated_proof(self) -> None:
+        self.assertEqual(
+            self.freeze_tasks(
+                [
+                    {
+                        "task_id": "T1",
+                        "run_order": 1,
+                        "repo": "hub",
+                        "worktree": str(self.worktree),
+                        "domain": "core",
+                    },
+                    {
+                        "task_id": "T2",
+                        "run_order": 2,
+                        "repo": "hub",
+                        "worktree": str(self.worktree),
+                        "domain": "core",
+                    },
+                ]
+            ).returncode,
+            0,
+        )
+        self.write_steers(
+            [self.steer(at="2026-12-01T10:10:00Z")]
+            + [self.steer(target="sess-b") for _ in range(5)]
+        )
+        failure = run(
+            [
+                "task-outcome",
+                "T1",
+                "failure",
+                "--proof-kind",
+                "revert",
+                "--proof-ref",
+                "512cdde",
+                "--proof-at",
+                "2026-12-01T10:06:00Z",
+                "--session",
+                "sess-a",
+            ],
+            self.home,
+        )
+        self.assertEqual(failure.returncode, 0, failure.stderr)
+        success = run(
+            ["task-outcome", "T2", "success", "--session", "sess-b"], self.home
+        )
+        self.assertEqual(success.returncode, 0, success.stderr)
+
+        done = run(["kill-line"], self.home)
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("2/2 task(s) recorded, 6 delivered steer(s)", done.stdout)
+        self.assertIn(
+            "clear: disruptions equal or outnumber recoveries "
+            "(0 disruption(s), 1 recoveries)",
+            done.stdout,
+        )
 
     def test_a_peer_nudge_and_a_grantless_steer_land_as_counts(self) -> None:
         self.assertEqual(self.freeze().returncode, 0)

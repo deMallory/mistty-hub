@@ -98,6 +98,12 @@ def check(
             raise OutcomeError("a failure needs --proof-kind of tool-call, revert or restart")
         if not (proof_ref or "").strip():
             raise OutcomeError("a failure needs --proof-ref naming the proof")
+        if not (proof_at or "").strip():
+            raise OutcomeError(
+                "a failure needs --proof-at, the proof's own UTC time: a time "
+                "defaulted to the record's would date the failure after the "
+                "steers it explains"
+            )
     elif proof_kind is not None or proof_ref is not None or proof_at is not None:
         raise OutcomeError("a success carries no proof")
 
@@ -123,15 +129,26 @@ def build(
     `already_done` is the operator's judgement per steer: None leaves every
     steer's flag null, a set marks the listed indices true and the rest false.
     `proof_at_ms` dates the failure the proof names, so the kill-line reader can
-    tell a steer that came before it from one that came after. `peer_nudges`
-    stays null until the governor's session is named, because no holder can be
-    told from the governor without it.
+    tell a steer that came before it from one that came after; a failure without
+    it is refused rather than dated at the record's time, which would count a
+    steer sent after the failure as a disruption. `peer_nudges` stays null until
+    the governor's session is named, because no holder can be told from the
+    governor without it.
     """
-    proof = (
-        {"kind": proof_kind, "ref": proof_ref, "at": iso(proof_at_ms or now_ms)}
-        if outcome == "failure"
-        else None
-    )
+    if outcome == "failure":
+        if proof_at_ms is None:
+            raise OutcomeError(
+                "a failure needs --proof-at, the proof's own UTC time: a time "
+                "defaulted to the record's would date the failure after the "
+                "steers it explains"
+            )
+        proof: dict[str, Any] | None = {
+            "kind": proof_kind,
+            "ref": proof_ref,
+            "at": iso(proof_at_ms),
+        }
+    else:
+        proof = None
     judged = already_done is not None
     labelled: list[dict[str, Any]] = []
     for index, steer in enumerate(steers):

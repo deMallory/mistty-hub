@@ -93,6 +93,22 @@ class OneRecordPerTask(unittest.TestCase):
 
         self.assertIn("needs --proof-kind", str(refused.exception))
 
+    def test_check_refuses_a_failure_without_a_proof_time(self) -> None:
+        with self.assertRaises(outcome.OutcomeError) as refused:
+            outcome.check(
+                existing=set(), task_id="TASK-1", outcome="failure",
+                proof_kind="revert", proof_ref="512cdde",
+            )
+
+        self.assertIn("needs --proof-at", str(refused.exception))
+
+    def test_check_passes_a_failure_with_a_proof_time(self) -> None:
+        outcome.check(
+            existing=set(), task_id="TASK-1", outcome="failure",
+            proof_kind="revert", proof_ref="512cdde",
+            proof_at="2026-12-06T10:06:00Z",
+        )
+
     def test_a_proof_on_a_success_is_refused(self) -> None:
         with self.assertRaises(outcome.OutcomeError) as refused:
             outcome.check(
@@ -210,15 +226,16 @@ class RecordShape(unittest.TestCase):
 
         self.assertEqual(record["proof"]["at"], "2026-12-06T10:06:00Z")
 
-    def test_a_failure_without_a_proof_time_carries_the_record_time(self) -> None:
-        record = outcome.build(
-            entry=entry(), session_id="sess-a", outcome="failure",
-            proof_kind="restart", proof_ref="step-4", steers=[],
-            damage_episodes=[], pool_stamp="sha256:recorded", now_ms=NOW,
-            already_done=None,
-        )
+    def test_a_failure_without_a_proof_time_is_refused(self) -> None:
+        with self.assertRaises(outcome.OutcomeError) as refused:
+            outcome.build(
+                entry=entry(), session_id="sess-a", outcome="failure",
+                proof_kind="restart", proof_ref="step-4", steers=[],
+                damage_episodes=[], pool_stamp="sha256:recorded", now_ms=NOW,
+                already_done=None,
+            )
 
-        self.assertEqual(record["proof"]["at"], pool.iso(NOW))
+        self.assertIn("needs --proof-at", str(refused.exception))
 
 
 class UnreadableLedger(unittest.TestCase):

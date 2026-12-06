@@ -11,7 +11,10 @@
 A refusal prints `refused: <reason>` on stderr and exits 2. `label` prints one
 numbered steer per line, newest first; the numbers are the ones
 `--already-done` takes. `--governor` names the governor's session, which is
-what tells a peer nudge from the governor's own steer.
+what tells a peer nudge from the governor's own steer. A failure needs
+`--proof-kind`, `--proof-ref` and `--proof-at`; a failure without the proof's
+own time is refused, since a time defaulted to the record's would date the
+failure after the steers it explains.
 """
 
 from __future__ import annotations
@@ -277,7 +280,9 @@ def build_parser() -> argparse.ArgumentParser:
     outcome_cmd.add_argument("outcome", choices=sorted(outcome.OUTCOMES))
     outcome_cmd.add_argument("--proof-kind", choices=sorted(outcome.PROOF_KINDS))
     outcome_cmd.add_argument("--proof-ref")
-    outcome_cmd.add_argument("--proof-at", help="the proof's UTC time, as Z stamp")
+    outcome_cmd.add_argument(
+        "--proof-at", help="the proof's UTC time, as a Z stamp; required on a failure"
+    )
     outcome_cmd.add_argument("--session")
     outcome_cmd.add_argument("--governor", help="the governor's session id")
     outcome_cmd.add_argument("--already-done")

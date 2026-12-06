@@ -97,6 +97,7 @@ class ProofDamage(unittest.TestCase):
             pool_stamp="sha256:recorded",
             now_ms=1_796_000_000_000,
             already_done=None,
+            proof_at_ms=1_796_000_000_000,
         )
 
         self.assertTrue(record["damage"]["seen"])
