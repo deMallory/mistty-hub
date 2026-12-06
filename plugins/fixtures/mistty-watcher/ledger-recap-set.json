@@ -79,7 +79,19 @@
         "exit_code": 0,
         "stdout": "{\"hook_specific_output\": {\"additional_context\": \"## Session card (mistty-watcher): raise a watcher\\n- mind: idle since 2026-11-30T00:53:20.000Z [listing-summary.json status.type]\\n- head: <head> haag/g3-raise-watcher, 0 staged, 0 unstaged, 0 untracked [git status --porcelain=v2]\\n- last turn: turn-aa at 2026-11-30T00:51:20.000Z [history-index]\\n- waits: 0 open of 0 [history-index callback entries]\\n- context: 1200 of 128000 tokens [listing-summary.json tokenUsage]\\n- ledger: active, 2 entries, last #2 [mistty-ledger state]\\n- peers: none in this folder [listing-summary.json status, store words]\\n- facts as of: 2026-11-30T00:53:20.001Z [store file mtimes]\\n- recap: entry #2 \\\"Added the notice detectors.\\\" [mistty-ledger state]\"}}",
         "state_text": "{\n  \"card_version\": 1,\n  \"mind\": \"idle\",\n  \"mind_since\": 1796000000000,\n  \"raised\": {},\n  \"first_seen\": {},\n  \"ledger_count\": null,\n  \"ledger_silence\": 0,\n  \"phone\": []\n}",
-        "incidents": [],
+        "incidents": [
+          {
+            "at": "2026-11-30T00:53:20.000Z",
+            "session": "s1",
+            "condition": "recap",
+            "episode": "recap:2",
+            "evidence": {
+              "entries": 2,
+              "index": 2
+            },
+            "phone": "off"
+          }
+        ],
         "phone": []
       }
     },
@@ -97,7 +109,19 @@
         "exit_code": 0,
         "stdout": "",
         "state_text": "{\n  \"card_version\": 1,\n  \"mind\": \"idle\",\n  \"mind_since\": 1796000000000,\n  \"raised\": {},\n  \"first_seen\": {},\n  \"ledger_count\": null,\n  \"ledger_silence\": 0,\n  \"phone\": []\n}",
-        "incidents": [],
+        "incidents": [
+          {
+            "at": "2026-11-30T00:53:20.000Z",
+            "session": "s1",
+            "condition": "recap",
+            "episode": "recap:2",
+            "evidence": {
+              "entries": 2,
+              "index": 2
+            },
+            "phone": "off"
+          }
+        ],
         "phone": []
       }
     }

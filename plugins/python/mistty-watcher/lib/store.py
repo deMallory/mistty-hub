@@ -16,6 +16,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from store_root import safe_token
+
 MAX_CHUNKS = 20
 MAX_PEER_SCANS = 60
 MAX_WAITS = 5
@@ -32,6 +34,7 @@ class Summary:
     tokens: int | None
     window: int | None
     mtime_ns: int
+    parent_session_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -129,6 +132,7 @@ def read_summary(directory: Path) -> Summary | None:
         tokens=tokens,
         window=_window(metadata),
         mtime_ns=mtime,
+        parent_session_id=str(session.get("parentSessionId") or ""),
     )
 
 
@@ -194,7 +198,12 @@ def read_last_turn(rows: list[list[Any]]) -> LastTurn | None:
 
 
 def read_peers(root: Path, cwd: str, exclude: str, limit: int = 5) -> tuple[Peer, ...]:
-    """Siblings that share this event's folder, newest first, at most `limit`."""
+    """Siblings that share this event's folder, newest first, at most `limit`.
+
+    A subagent's folder carries its parent's cwd and is not a sibling, so a
+    summary with `session.parentSessionId` set is skipped rather than crowding
+    the line with children.
+    """
     if not cwd or not root.is_dir():
         return ()
     try:
@@ -210,7 +219,7 @@ def read_peers(root: Path, cwd: str, exclude: str, limit: int = 5) -> tuple[Peer
         if folder.name == exclude:
             continue
         summary = read_summary(folder)
-        if summary is None or summary.cwd != cwd:
+        if summary is None or summary.cwd != cwd or summary.parent_session_id:
             continue
         peers.append(
             Peer(
@@ -225,17 +234,28 @@ def read_peers(root: Path, cwd: str, exclude: str, limit: int = 5) -> tuple[Peer
     return tuple(peers)
 
 
-def collect(home: Path, session_id: str, cwd: str) -> SessionFacts:
-    """Everything the card reads from the store, in one pass over bounded files."""
+def collect(
+    home: Path,
+    session_id: str,
+    cwd: str,
+    *,
+    with_waits: bool = True,
+    with_peers: bool = True,
+) -> SessionFacts:
+    """The store facts one event point reads, over bounded files only.
+
+    A point that cannot raise a wait and never renders a card does not read the
+    chunks or the siblings, so the flags say what this point needs.
+    """
     root = sessions_root(home)
-    directory = root / session_id
+    directory = root / safe_token(session_id)
     summary = read_summary(directory)
-    chunks = _chunks(directory)
+    chunks = _chunks(directory) if with_waits else []
     rows = _entries(chunks)
     mtimes = [path.stat().st_mtime_ns for path in chunks if path.exists()]
     if summary is not None:
         mtimes.append(summary.mtime_ns)
-    peers = read_peers(root, cwd, session_id)
+    peers = read_peers(root, cwd, safe_token(session_id)) if with_peers else ()
     if peers:
         mtimes.extend(
             path.stat().st_mtime_ns

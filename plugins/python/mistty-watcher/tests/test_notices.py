@@ -5,6 +5,7 @@ Run from the hub root: python3 -m unittest discover -s plugins/python/mistty-wat
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -16,8 +17,11 @@ sys.path.insert(0, str(PLUGIN / "hooks"))
 
 import config as watcher_config
 import incidents
+import ledger_line
 import notices
 import phone
+import store
+import store_root
 import watcher
 from config import WatcherConfig
 from git_facts import Head
@@ -46,6 +50,7 @@ def snapshot(
     ledger: LedgerFacts = LedgerFacts(False, False, 0, None, ""),
     silence: int = 0,
     seen: dict[str, int] | None = None,
+    now_ms: int = NOW,
 ) -> notices.Snapshot:
     return notices.Snapshot(
         point=point,
@@ -56,7 +61,7 @@ def snapshot(
         ledger=ledger,
         silence=silence,
         seen=seen if seen is not None else {},
-        now_ms=NOW,
+        now_ms=now_ms,
     )
 
 
@@ -69,17 +74,35 @@ class DirtyTurnTest(unittest.TestCase):
         self.assertIn("haag/g3-raise-watcher", found[0].line)
 
         state = notices.empty_state()
-        self.assertEqual(len(notices.raise_once(state, found, NOW)), 1)
-        self.assertEqual(notices.raise_once(state, found, NOW), ())
+        at_turn_end = notices.conditions_at("post_agent")
+        self.assertEqual(len(notices.raise_once(state, found, NOW, at_turn_end)), 1)
+        self.assertEqual(notices.raise_once(state, found, NOW, at_turn_end), ())
 
     def test_a_new_episode_raises_again_after_the_condition_closes(self) -> None:
         state = notices.empty_state()
-        notices.raise_once(state, notices.detect(snapshot(), CONFIG), NOW)
-        self.assertEqual(notices.raise_once(state, (), NOW + 1), ())
+        at_turn_end = notices.conditions_at("post_agent")
+        notices.raise_once(state, notices.detect(snapshot(), CONFIG), NOW, at_turn_end)
+        self.assertEqual(notices.raise_once(state, (), NOW + 1, at_turn_end), ())
         self.assertEqual(state["raised"], {})
         twice = Head(SHA, "b", 0, 2, 0, 2, ("a", "b"))
         again = notices.detect(snapshot(head=twice), CONFIG)
-        self.assertEqual(len(notices.raise_once(state, again, NOW + 2)), 1)
+        self.assertEqual(len(notices.raise_once(state, again, NOW + 2, at_turn_end)), 1)
+
+    def test_a_dirty_key_survives_a_point_that_never_looks_for_it(self) -> None:
+        """post_agent, pre_agent, post_agent on one dirty tree: one notice."""
+        state = notices.empty_state()
+        at_turn_end = notices.conditions_at("post_agent")
+        at_turn_start = notices.conditions_at("pre_agent")
+        first = notices.detect(snapshot(), CONFIG)
+        self.assertEqual(len(notices.raise_once(state, first, NOW, at_turn_end)), 1)
+        between = notices.detect(snapshot("pre_agent", now_ms=NOW + 1000), CONFIG)
+        self.assertEqual(between, ())
+        self.assertEqual(
+            notices.raise_once(state, between, NOW + 1000, at_turn_start), ()
+        )
+        self.assertEqual(len(state["raised"]), 1)
+        again = notices.detect(snapshot(now_ms=NOW + 2000), CONFIG)
+        self.assertEqual(notices.raise_once(state, again, NOW + 2000, at_turn_end), ())
 
     def test_a_running_turn_and_a_clean_tree_raise_nothing(self) -> None:
         self.assertEqual(notices.detect(snapshot(mind="running"), CONFIG), ())
@@ -91,6 +114,10 @@ class DirtyTurnTest(unittest.TestCase):
             with self.subTest(point=point):
                 quiet = snapshot(point=point)
                 self.assertEqual(notices.detect(quiet, CONFIG), ())
+        self.assertEqual(
+            {str(condition) for condition in notices.conditions_at("pre_agent")},
+            {"ask_unanswered", "wait_open"},
+        )
 
 
 class AskTest(unittest.TestCase):
@@ -129,6 +156,27 @@ class AskTest(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertIn("30 min", found[0].line)
 
+    def test_an_ask_key_survives_a_turn_end(self) -> None:
+        """pre_agent, post_agent, pre_agent on one open ask: one notice, not three."""
+        state = notices.empty_state()
+        waits = (open_wait(10),)
+        at_turn_start = notices.conditions_at("pre_agent")
+        at_turn_end = notices.conditions_at("post_agent")
+        first = notices.detect(snapshot("pre_agent", waits=waits), CONFIG)
+        self.assertEqual(len(notices.raise_once(state, first, NOW, at_turn_start)), 1)
+        ended = notices.detect(
+            snapshot("post_agent", waits=waits, head=CLEAN, now_ms=NOW + 1000), CONFIG
+        )
+        self.assertEqual(ended, ())
+        self.assertEqual(notices.raise_once(state, ended, NOW + 1000, at_turn_end), ())
+        self.assertEqual(len(state["raised"]), 1)
+        again = notices.detect(
+            snapshot("pre_agent", waits=waits, now_ms=NOW + 120_000), CONFIG
+        )
+        self.assertEqual(
+            notices.raise_once(state, again, NOW + 120_000, at_turn_start), ()
+        )
+
 
 class WaitTest(unittest.TestCase):
     def test_a_running_turn_ten_minutes_old_is_a_wait(self) -> None:
@@ -155,6 +203,59 @@ class WaitTest(unittest.TestCase):
         ask = notices.detect(snapshot("pre_agent", waits=(open_wait(10),)), CONFIG)
         self.assertIn("turn open", wait[0].line)
         self.assertIn("ask unanswered", ask[0].line)
+
+    def test_a_blocked_turn_is_carried_by_its_callback_not_a_wait(self) -> None:
+        """The blocked status names its own callback, so only the ask detector speaks.
+
+        `BlockedSessionStatus` carries `active_turn_id` and `callback_id`
+        [new vibe/app_server/models.py:1206-1210], so a blocked session that
+        also carries an open callback row would otherwise raise two notices.
+        """
+        old = LastTurn("turn-bb", NOW - 900_000)
+        self.assertEqual(
+            notices.detect(
+                snapshot("pre_agent", mind="blocked", last_turn=old), CONFIG
+            ),
+            (),
+        )
+        blocked_ask = notices.detect(
+            snapshot(
+                "pre_agent", mind="blocked", last_turn=old, waits=(open_wait(12),)
+            ),
+            CONFIG,
+        )
+        self.assertEqual(
+            [notice.condition for notice in blocked_ask],
+            [str(notices.Condition.ASK_UNANSWERED)],
+        )
+
+
+class NotificationTest(unittest.TestCase):
+    def test_a_question_names_the_open_ask_it_opened(self) -> None:
+        now = snapshot("notification", waits=(open_wait(0),))
+        episodes = notices.opened_episodes(now, "question_asked")
+        self.assertEqual(
+            episodes, (f"{notices.Condition.ASK_UNANSWERED}:user-input-1",)
+        )
+        state = notices.empty_state()
+        notices.stamp_seen(state, list(episodes), NOW)
+        self.assertEqual(state["first_seen"], {episodes[0]: NOW})
+
+    def test_an_approval_names_the_turn_it_stalled(self) -> None:
+        now = snapshot(
+            "notification", mind="running", last_turn=LastTurn("turn-bb", NOW)
+        )
+        self.assertEqual(
+            notices.opened_episodes(now, "approval_requested"),
+            (f"{notices.Condition.WAIT_OPEN}:turn-bb",),
+        )
+
+    def test_a_closed_callback_and_a_turn_notification_name_nothing(self) -> None:
+        answered = Wait("user-input-1", "turn-aa", NOW - 900_000, NOW, "completed")
+        for kind in ("question_asked", "turn_completed", "turn_failed", ""):
+            with self.subTest(kind=kind):
+                now = snapshot("notification", waits=(answered,))
+                self.assertEqual(notices.opened_episodes(now, kind), ())
 
 
 class SilentLedgerTest(unittest.TestCase):
@@ -187,20 +288,18 @@ class StateTest(unittest.TestCase):
         self.assertEqual(notices.observe_mind(state, "running", NOW + 9), NOW + 9)
 
     def test_a_corrupt_state_loads_empty_and_keeps_both_maps(self) -> None:
-        import tempfile
-
         with tempfile.TemporaryDirectory() as folder:
-            store = Path(folder)
-            path = notices.state_path(store, "s1")
+            root = Path(folder)
+            path = notices.state_path(root, "s1")
             path.parent.mkdir(parents=True)
             path.write_text("{broken", encoding="utf-8")
-            self.assertEqual(notices.load_state(store, "s1"), notices.empty_state())
+            self.assertEqual(notices.load_state(root, "s1"), notices.empty_state())
             path.write_text('{"raised": null, "first_seen": null}', encoding="utf-8")
-            state = notices.load_state(store, "s1")
+            state = notices.load_state(root, "s1")
             self.assertEqual(state["raised"], {})
             self.assertEqual(state["first_seen"], {})
-            notices.save_state(store, "s1", state)
-            saved = notices.load_state(store, "s1")
+            notices.save_state(root, "s1", state)
+            saved = notices.load_state(root, "s1")
             self.assertEqual(saved["card_version"], 1)
 
 
@@ -284,6 +383,111 @@ class StoreTest(unittest.TestCase):
 
     def test_a_missing_log_reads_empty(self) -> None:
         self.assertEqual(incidents.read(self.store), [])
+
+    def test_a_recap_record_names_the_entry_it_repeated(self) -> None:
+        record = incidents.recap_record(
+            at="2026-11-30T00:53:20.000Z",
+            session="s1",
+            index=2,
+            entries=2,
+            phone="off",
+        )
+        self.assertEqual(record["condition"], incidents.RECAP)
+        self.assertEqual(record["episode"], "recap:2")
+        self.assertEqual(record["evidence"], {"entries": 2, "index": 2})
+        incidents.append(self.store, record)
+        self.assertEqual(
+            [item["episode"] for item in incidents.read(self.store)], ["recap:2"]
+        )
+
+
+class StoreReadTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.root = Path(self._dir.name)
+
+    def write_summary(self, folder: Path, session_id: str, parent: str = "") -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "session": {
+                "id": session_id,
+                "title": session_id,
+                "status": {"type": "idle"},
+                "updatedAt": 1795995000000,
+                "tokenUsage": {"totalTokens": 1200},
+                "parentSessionId": parent or None,
+            },
+            "metadata": {
+                "cwd": "/repo",
+                "completion_catalogue": '{"context_window": 128000}',
+            },
+        }
+        (folder / "listing-summary.json").write_text(
+            json.dumps({"entry": entry}), encoding="utf-8"
+        )
+
+    def test_a_point_reads_only_the_files_it_uses(self) -> None:
+        session = self.root / "logs" / "session" / "unified" / "s1"
+        self.write_summary(session, "s1")
+        chunk = session / "history-index"
+        chunk.mkdir()
+        (chunk / "0001.json").write_text(
+            json.dumps(
+                {
+                    "entries": [
+                        [
+                            "user-input-1",
+                            "callback",
+                            None,
+                            "turn-aa",
+                            NOW - 600_000,
+                            NOW - 600_000,
+                            "completed",
+                        ]
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        full = store.collect(self.root, "s1", "/repo")
+        self.assertEqual(len(full.waits), 1)
+        self.assertEqual(full.last_turn.turn_id, "turn-aa")
+        quick = store.collect(
+            self.root, "s1", "/repo", with_waits=False, with_peers=False
+        )
+        self.assertIsNotNone(quick.summary)
+        self.assertEqual(quick.waits, ())
+        self.assertIsNone(quick.last_turn)
+        self.assertEqual(quick.peers, ())
+
+    def test_a_subagent_folder_is_not_a_peer(self) -> None:
+        root = self.root / "unified"
+        self.write_summary(root / "p1", "p1")
+        self.write_summary(root / "child-1", "child-1", parent="p1")
+        peers = store.read_peers(root, "/repo", exclude="s1")
+        self.assertEqual([peer.session_id for peer in peers], ["p1"])
+
+    def test_one_sanitizer_names_all_three_paths(self) -> None:
+        hostile = "../../etc/pa ss"
+        safe = store_root.safe_token(hostile)
+        self.assertNotIn("/", safe)
+        self.assertEqual(notices.state_path(self.root, hostile).name, f"{safe}.json")
+        self.assertEqual(
+            ledger_line.state_path(self.root, hostile).name, f"{safe}.json"
+        )
+        session = self.root / "logs" / "session" / "unified" / safe
+        self.write_summary(session, hostile)
+        facts = store.collect(self.root, hostile, "")
+        self.assertIsNotNone(facts.summary)
+
+    def test_every_point_declares_what_it_reads(self) -> None:
+        self.assertEqual(set(watcher.READS), set(watcher.POINTS))
+        self.assertFalse(watcher.READS["post_tool"].git)
+        self.assertFalse(watcher.READS["post_tool"].ledger)
+        self.assertFalse(watcher.READS["notification"].git)
+        self.assertFalse(watcher.READS["post_agent"].waits)
+        self.assertTrue(watcher.READS["pre_agent"].peers)
 
 
 class PhoneTest(unittest.TestCase):

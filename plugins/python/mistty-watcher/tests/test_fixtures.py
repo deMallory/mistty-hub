@@ -1,12 +1,13 @@
 """Run every shared watcher fixture through the real hook, one subprocess per step.
 
 Fixtures live in plugins/fixtures/mistty-watcher/ so the TypeScript twin runs the
-same inputs. Each *.json holds {summary?, peers?, history?, ledger?, config?,
-git?, env?, state_text?, steps}. A step holds now_ms and an event; it expects
-the exit code, the exact stdout, the exact state file text (null when no file
-may exist), the incident lines the step left in the log and the argv lists the
-phone stub saw. <repo> stands for the test repository, <head> for its short sha,
-<head12> for the first twelve and <phone> for the stub.
+same inputs. Each *.json holds {summary?, peers?, children?, history?, ledger?,
+config?, git?, env?, state_text?, steps}. A step holds now_ms and an event; it
+expects the exit code, the exact stdout, the exact state file text (null when no
+file may exist), the incident lines the step left in the log and the argv lists
+the phone stub saw. A peer is written as folder p<N>, a child as child-<N> with
+its own `parentSessionId`. <repo> stands for the test repository, <head> for its
+short sha, <head12> for the first twelve and <phone> for the stub.
 
 The store's mtimes are pinned too, so the card's staleness stamp is an
 assertion: the runner sets every store file to a fixed stamp.
@@ -119,11 +120,17 @@ class WatcherFixtures(unittest.TestCase):
                 encoding="utf-8",
             )
         for index, entry in enumerate(fixture.get("peers") or [], start=1):
-            peer = self.home / "logs" / "session" / "unified" / f"p{index}"
-            peer.mkdir()
-            (peer / "listing-summary.json").write_text(
-                json.dumps({"summary_version": 1, "entry": entry}), encoding="utf-8"
-            )
+            self.write_peer(f"p{index}", entry)
+        for index, entry in enumerate(fixture.get("children") or [], start=1):
+            self.write_peer(f"child-{index}", entry)
+
+    def write_peer(self, name: str, entry: dict[str, Any]) -> None:
+        """One sibling folder with its own listing summary."""
+        peer = self.home / "logs" / "session" / "unified" / name
+        peer.mkdir()
+        (peer / "listing-summary.json").write_text(
+            json.dumps({"summary_version": 1, "entry": entry}), encoding="utf-8"
+        )
 
     def write_store(self, fixture: dict[str, Any]) -> None:
         store = self.home / "mistty-hub" / "mistty-watcher"

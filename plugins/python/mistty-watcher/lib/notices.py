@@ -9,10 +9,16 @@ State lives in `<store root>/sessions/<session>.json`: the mind word and when
 it changed, the raised map (episode key to its stamp), the first-seen stamps the
 notification point records, the ledger silence counter and the phone stamps.
 The file is replaced atomically, so a crash mid-write costs one card.
+
+Each point evaluates a fixed set of conditions, given by `conditions_at`. A
+raised key is dropped only when its condition is in that set and its episode is
+gone, so the key of a condition another point raises survives a point that
+never looks at it, and one episode raises once per turn.
 """
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from enum import StrEnum
 import json
@@ -23,12 +29,12 @@ from config import WatcherConfig
 from git_facts import Head
 from ledger_line import LedgerFacts
 from store import LastTurn, Wait
+from store_root import safe_token
 
 LINE_CHARS = 300
 ID_CHARS = 12
 EPISODE_SHA = 12
 DIR_MODE = 0o700
-_SAFE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
 
 
 class Condition(StrEnum):
@@ -38,6 +44,12 @@ class Condition(StrEnum):
     ASK_UNANSWERED = "ask_unanswered"
     WAIT_OPEN = "wait_open"
     LEDGER_SILENT = "ledger_silent"
+
+
+NOTIFICATION_CONDITIONS = {
+    "question_asked": Condition.ASK_UNANSWERED,
+    "approval_requested": Condition.WAIT_OPEN,
+}
 
 
 @dataclass(frozen=True)
@@ -77,8 +89,7 @@ def empty_state() -> dict[str, Any]:
 
 
 def state_path(store: Path, session_id: str) -> Path:
-    safe = "".join(char if char in _SAFE else "_" for char in session_id)
-    return store / "sessions" / f"{safe or 'session'}.json"
+    return store / "sessions" / f"{safe_token(session_id)}.json"
 
 
 def load_state(store: Path, session_id: str) -> dict[str, Any]:
@@ -155,7 +166,7 @@ def _cap(line: str) -> str:
     return line if len(line) <= LINE_CHARS else line[: LINE_CHARS - 3] + "..."
 
 
-def _dirty(snapshot: Snapshot) -> tuple[Notice, ...]:
+def _dirty(snapshot: Snapshot, _config: WatcherConfig) -> tuple[Notice, ...]:
     head = snapshot.head
     if snapshot.mind != "idle" or head is None or head.changed == 0:
         return ()
@@ -209,7 +220,7 @@ def _ask(snapshot: Snapshot, config: WatcherConfig) -> tuple[Notice, ...]:
 
 def _wait(snapshot: Snapshot, config: WatcherConfig) -> tuple[Notice, ...]:
     last = snapshot.last_turn
-    if snapshot.mind not in {"running", "blocked"} or last is None:
+    if snapshot.mind != "running" or last is None:
         return ()
     episode = f"{Condition.WAIT_OPEN}:{last.turn_id}"
     age = snapshot.now_ms - _opened(last.stamp, snapshot.seen, episode)
@@ -252,23 +263,74 @@ def _silent(snapshot: Snapshot, config: WatcherConfig) -> tuple[Notice, ...]:
     )
 
 
+DETECTORS = {
+    Condition.DIRTY_TURN: _dirty,
+    Condition.ASK_UNANSWERED: _ask,
+    Condition.WAIT_OPEN: _wait,
+    Condition.LEDGER_SILENT: _silent,
+}
+
+POINT_CONDITIONS: dict[str, tuple[Condition, ...]] = {
+    "post_agent": (Condition.DIRTY_TURN, Condition.LEDGER_SILENT),
+    "pre_agent": (Condition.ASK_UNANSWERED, Condition.WAIT_OPEN),
+    "post_tool": (Condition.ASK_UNANSWERED, Condition.WAIT_OPEN),
+    "notification": (Condition.ASK_UNANSWERED, Condition.WAIT_OPEN),
+}
+
+
+def conditions_at(point: str) -> tuple[Condition, ...]:
+    """The conditions this point evaluates; every other condition is unread."""
+    return POINT_CONDITIONS.get(point, ())
+
+
 def detect(snapshot: Snapshot, config: WatcherConfig) -> tuple[Notice, ...]:
     """The live notices at this point; a condition absent here is not raised."""
-    match snapshot.point:
-        case "post_agent":
-            return (*_dirty(snapshot), *_silent(snapshot, config))
-        case "pre_agent" | "post_tool" | "notification":
-            return (*_ask(snapshot, config), *_wait(snapshot, config))
+    return tuple(
+        notice
+        for condition in conditions_at(snapshot.point)
+        for notice in DETECTORS[condition](snapshot, config)
+    )
+
+
+def opened_episodes(snapshot: Snapshot, kind: str) -> tuple[str, ...]:
+    """The episode a notification names, so its opening minute is stamped.
+
+    The host fires `notification` the moment a callback opens, which is the one
+    point that can record an opening before the wait line and the only source
+    that names an approval. An unknown kind names nothing.
+    """
+    match NOTIFICATION_CONDITIONS.get(kind):
+        case Condition.ASK_UNANSWERED:
+            return tuple(
+                f"{Condition.ASK_UNANSWERED}:{wait.id}"
+                for wait in snapshot.waits
+                if wait.open
+            )
+        case Condition.WAIT_OPEN if snapshot.last_turn is not None:
+            return (f"{Condition.WAIT_OPEN}:{snapshot.last_turn.turn_id}",)
         case _:
             return ()
 
 
 def raise_once(
-    state: dict[str, Any], found: tuple[Notice, ...], now_ms: int
+    state: dict[str, Any],
+    found: tuple[Notice, ...],
+    now_ms: int,
+    evaluated: Collection[Condition],
 ) -> tuple[Notice, ...]:
-    """The notices not yet raised for their episode, and the new raised map."""
+    """The notices not yet raised for their episode, and the new raised map.
+
+    A key is dropped only when this point evaluated its condition and the
+    episode is gone from `found`, so a point that never looks at a condition
+    keeps its key and the same episode cannot raise twice in one turn.
+    """
     live = {notice.episode for notice in found}
-    raised = {key: stamp for key, stamp in state["raised"].items() if key in live}
+    names = {str(condition) for condition in evaluated}
+    raised = {
+        key: stamp
+        for key, stamp in state["raised"].items()
+        if key.split(":", 1)[0] not in names or key in live
+    }
     fresh = tuple(notice for notice in found if notice.episode not in raised)
     for notice in fresh:
         raised[notice.episode] = str(now_ms)

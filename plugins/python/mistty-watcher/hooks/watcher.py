@@ -45,6 +45,24 @@ POINTS = ("pre_agent", "post_agent", "post_tool", "notification")
 
 
 @dataclass(frozen=True)
+class Reads:
+    """What one point reads, so a point pays only for the files it uses."""
+
+    waits: bool
+    peers: bool
+    git: bool
+    ledger: bool
+
+
+READS = {
+    "pre_agent": Reads(waits=True, peers=True, git=True, ledger=True),
+    "post_agent": Reads(waits=False, peers=False, git=True, ledger=True),
+    "post_tool": Reads(waits=True, peers=False, git=False, ledger=False),
+    "notification": Reads(waits=True, peers=False, git=False, ledger=False),
+}
+
+
+@dataclass(frozen=True)
 class Call:
     """The hook event, parsed once at the boundary; nothing downstream sees the dict."""
 
@@ -52,12 +70,14 @@ class Call:
     session_id: str | None
     cwd: str
     subagent: bool
+    notification_type: str
 
     @classmethod
     def from_event(cls, event: dict[str, Any]) -> Call:
         point = event.get("hook_event_name")
         session_id = event.get("session_id")
         folder = project_dir(event)
+        kind = event.get("notification_type")
         return cls(
             point=point if isinstance(point, str) else "",
             session_id=(
@@ -65,6 +85,7 @@ class Call:
             ),
             cwd=str(folder) if folder is not None else "",
             subagent=parent_session_id(event) is not None,
+            notification_type=kind if isinstance(kind, str) else "",
         )
 
 
@@ -176,10 +197,21 @@ def main() -> None:
     if call.session_id is None or call.subagent or call.point not in POINTS:
         return
     run = open_run(call, call.session_id)
+    needs = READS[call.point]
     reading = Reading(
-        facts=store.collect(home_dir(), run.session_id, call.cwd),
-        head=git_facts.read(call.cwd),
-        ledger=ledger_line.read(run.hub_root, run.session_id),
+        facts=store.collect(
+            home_dir(),
+            run.session_id,
+            call.cwd,
+            with_waits=needs.waits,
+            with_peers=needs.peers,
+        ),
+        head=git_facts.read(call.cwd) if needs.git else None,
+        ledger=(
+            ledger_line.read(run.hub_root, run.session_id)
+            if needs.ledger
+            else ledger_line.NO_LEDGER
+        ),
     )
     state = notices.load_state(run.store, run.session_id)
     mind = reading.facts.summary
@@ -188,12 +220,22 @@ def main() -> None:
     )
     if call.point == "post_agent":
         notices.count_silence(state, reading.ledger.entry_count)
-    found = notices.detect(snapshot(run, reading, state), run.config)
+    now = snapshot(run, reading, state)
+    found = notices.detect(now, run.config)
     if call.point == "notification":
-        notices.stamp_seen(state, [notice.episode for notice in found], run.now_ms)
+        notices.stamp_seen(
+            state,
+            [
+                *(notice.episode for notice in found),
+                *notices.opened_episodes(now, call.notification_type),
+            ],
+            run.now_ms,
+        )
         notices.save_state(run.store, run.session_id, state)
         return
-    raised = notices.raise_once(state, found, run.now_ms)
+    raised = notices.raise_once(
+        state, found, run.now_ms, notices.conditions_at(call.point)
+    )
     lines = deliver(run, state, raised)
     notices.save_state(run.store, run.session_id, state)
     text = ""
@@ -210,6 +252,18 @@ def main() -> None:
                 )
             )
         )
+        recap = ledger_line.recap_line(reading.ledger)
+        if recap and recap in text.splitlines():
+            incidents.append(
+                run.store,
+                incidents.recap_record(
+                    at=card.format_stamp(run.now_ms),
+                    session=run.session_id,
+                    index=int(reading.ledger.last_index),
+                    entries=reading.ledger.entry_count,
+                    phone=phone.text(phone.OFF),
+                ),
+            )
     reply = payload(call.point, text, lines)
     if reply is not None:
         respond(reply)

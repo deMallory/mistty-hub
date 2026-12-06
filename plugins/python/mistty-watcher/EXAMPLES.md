@@ -59,6 +59,10 @@ unchanged, so the notice was already raised.
 The other fixtures cover the rest of the row: `ask-ten-minutes.json` (an ask open
 ten minutes raises once, then stays silent), `waits-open.json` (a running turn
 open ten minutes, with the notification point stamping the opening minute),
-`ledger-recap-set.json` (the recap line in the card), `ledger-endpoint-off.json`
-(no ledger state: the card says off and nothing raises) and `ledger-silent.json`
-(two turns with no new entry).
+`ledger-recap-set.json` (the recap line in the card, and one `recap` line in the
+incident log per injection), `ledger-endpoint-off.json` (no ledger state: the
+card says off and nothing raises), `ledger-silent.json` (two turns with no new
+entry), and a pair for one episode across three events: `interleaved-dirty.json`
+(`post_agent`, `pre_agent`, `post_agent` on one dirty tree) and
+`interleaved-ask.json` (`pre_agent`, `post_agent`, `pre_agent` on one open ask,
+whose card lists the sibling and not the subagent folder beside it).

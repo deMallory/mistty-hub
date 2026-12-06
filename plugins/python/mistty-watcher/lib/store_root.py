@@ -12,6 +12,19 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+SAFE_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-"
+)
+
+
+def safe_token(value: str) -> str:
+    """One session id as a single file or folder name: every other char is `_`.
+
+    The id comes from the host event and names a path in three readers, so they
+    all take it through this one function.
+    """
+    return "".join(char if char in SAFE_CHARS else "_" for char in value) or "session"
+
 
 def _recovered_home() -> Path | None:
     """The home PLUGIN_DATA sits under, or None when it cannot be seen.

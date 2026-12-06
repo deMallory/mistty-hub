@@ -1,4 +1,4 @@
-"""The incident log: one JSON line per notice, the file the week is counted from.
+"""The incident log: one JSON line per notice and per injected recap.
 
 `<store root>/incidents.jsonl` carries the day, the condition, the episode, the
 evidence and the phone outcome of every notice, and one line per injected recap,
@@ -14,12 +14,31 @@ from pathlib import Path
 from typing import Any
 
 LOG_NAME = "incidents.jsonl"
+RECAP = "recap"
 DIR_MODE = 0o700
 READ_LIMIT = 2000
 
 
 def log_path(store: Path) -> Path:
     return store / LOG_NAME
+
+
+def recap_record(
+    at: str, session: str, index: int, entries: int, phone: str
+) -> dict[str, Any]:
+    """One line per injected recap, with the entry it repeated.
+
+    The line is not a notice, so it never enters the raised map: a recap is
+    counted, not raised once, and ten turns without one is a filter here.
+    """
+    return {
+        "at": at,
+        "session": session,
+        "condition": RECAP,
+        "episode": f"{RECAP}:{index}",
+        "evidence": {"entries": entries, "index": index},
+        "phone": phone,
+    }
 
 
 def append(store: Path, record: dict[str, Any]) -> None:

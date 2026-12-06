@@ -14,6 +14,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from store_root import safe_token
+
 LEDGER_STORE = "mistty-ledger"
 SUMMARY_CHARS = 80
 
@@ -27,12 +29,11 @@ class LedgerFacts:
     last_summary: str
 
 
+NO_LEDGER = LedgerFacts(False, False, 0, None, "")
+
+
 def state_path(hub_root: Path, session_id: str) -> Path:
-    safe = "".join(
-        char if char.isalnum() or char in {"_", ".", "-"} else "_"
-        for char in session_id
-    )
-    return hub_root / LEDGER_STORE / "sessions" / f"{safe or 'session'}.json"
+    return hub_root / LEDGER_STORE / "sessions" / f"{safe_token(session_id)}.json"
 
 
 def _int(value: object) -> int | None:
@@ -44,9 +45,9 @@ def read(hub_root: Path, session_id: str) -> LedgerFacts:
     try:
         raw = json.loads(state_path(hub_root, session_id).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return LedgerFacts(False, False, 0, None, "")
+        return NO_LEDGER
     if not isinstance(raw, dict):
-        return LedgerFacts(False, False, 0, None, "")
+        return NO_LEDGER
     entries: list[dict[str, Any]] = [
         entry for entry in raw.get("entries", []) if isinstance(entry, dict)
     ]
