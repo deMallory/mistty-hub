@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from typing import Any
 
@@ -40,6 +41,16 @@ class Counter(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *args: object) -> None:
         return
+
+
+def wait_for_requests(count: int, timeout: float = 15.0) -> None:
+    """Wait for the stub to see `count` requests, and name the miss otherwise."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if len(Counter.seen) >= count:
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"the stub saw {len(Counter.seen)} requests, wanted {count}")
 
 
 def start_stub() -> tuple[http.server.ThreadingHTTPServer, str]:
@@ -159,6 +170,19 @@ class LoadTests(ConfigCase):
         self.assertEqual(loaded.timeout_s, 20.0)
         self.assertEqual(loaded.max_tokens, 700)
 
+    def test_a_timeout_that_is_not_positive_falls_back_to_the_default(self) -> None:
+        for value in (0, -5, 0.0, -0.5):
+            self.write_config(url="https://host.example/v1/chat/completions", timeout_s=value)
+            loaded = config.load_config(self.store)
+            assert loaded is not None
+            self.assertEqual(loaded.timeout_s, 20.0, value)
+
+    def test_a_positive_timeout_is_kept(self) -> None:
+        self.write_config(url="https://host.example/v1/chat/completions", timeout_s=2.5)
+        loaded = config.load_config(self.store)
+        assert loaded is not None
+        self.assertEqual(loaded.timeout_s, 2.5)
+
     def test_one_call_is_priced_from_its_usage_block(self) -> None:
         os.environ["MISTTY_READER_URL"] = "https://host.example/v1/chat/completions"
         loaded = config.load_config(self.store)
@@ -172,6 +196,11 @@ class HookOffTests(ConfigCase):
         try:
             first = self.run_hook()
             second = self.run_hook()
+            off_seen = len(Counter.seen)
+            no_log = (self.store / "calls.jsonl").exists()
+            self.run_hook(url)
+            wait_for_requests(1)
+            armed_seen = len(Counter.seen)
         finally:
             server.shutdown()
             server.server_close()
@@ -179,11 +208,12 @@ class HookOffTests(ConfigCase):
         self.assertEqual(first.stdout, "")
         self.assertEqual(second.returncode, 0)
         self.assertEqual(second.stdout, "")
-        self.assertEqual(Counter.seen, [])
+        self.assertEqual(off_seen, 0)
+        self.assertFalse(no_log)
+        self.assertEqual(armed_seen, 1)
         self.assertEqual(len(first.stderr.strip().splitlines()), 1, first.stderr)
         self.assertIn("reader off", first.stderr)
         self.assertEqual(second.stderr.strip(), "")
-        self.assertFalse((self.store / "calls.jsonl").exists())
         self.assertNotIn(url, first.stderr)
 
     def test_a_subagent_turn_end_spawns_nothing(self) -> None:

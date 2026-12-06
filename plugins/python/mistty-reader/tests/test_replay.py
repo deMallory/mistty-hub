@@ -150,8 +150,9 @@ class Checks:
         )
         self.assertEqual(row["digest"], expect["digest"])
         self.assertEqual(row["session"], self.spec["session"])
-        self.assertGreater(row["prompt_tokens"], 0)
-        self.assertGreater(row["cost_usd"], 0.0)
+        self.assertEqual(row["prompt_tokens"], 1200)
+        self.assertEqual(row["completion_tokens"], 140)
+        self.assertAlmostEqual(row["cost_usd"], 0.00285, places=6)
 
     def test_the_request_carries_the_card_and_nothing_else(self) -> None:
         self.run_hook()

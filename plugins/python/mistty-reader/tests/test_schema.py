@@ -109,6 +109,23 @@ class SchemaTests(unittest.TestCase):
         broken["risks"][0]["evidence"][0]["card_field"] = "the transcript"
         self.assertFalse(schema.evidence_holds(broken, CARD))
 
+    def test_evidence_holds_checks_the_source_of_that_field(self) -> None:
+        wrong_source = reply()
+        wrong_source["risks"][0]["evidence"][0]["source"] = "model memory"
+        self.assertFalse(schema.evidence_holds(wrong_source, CARD))
+        right_source = reply()
+        right_source["risks"][0]["evidence"][0] = {
+            "card_field": "mind",
+            "source": "listing-summary.json status.type",
+        }
+        card = "- mind: idle since unknown [listing-summary.json status.type]"
+        self.assertTrue(schema.evidence_holds(right_source, card))
+
+    def test_evidence_holds_needs_a_source_at_all(self) -> None:
+        no_source = reply()
+        no_source["risks"][0]["evidence"][0]["source"] = ""
+        self.assertFalse(schema.evidence_holds(no_source, CARD))
+
     def test_the_request_carries_the_schema_strictly(self) -> None:
         self.assertEqual(schema.RESPONSE_FORMAT["type"], "json_schema")
         self.assertTrue(schema.RESPONSE_FORMAT["json_schema"]["strict"])

@@ -64,19 +64,34 @@ class CostCase(unittest.TestCase):
         assert armed is not None
         self.assertAlmostEqual(config.cost_usd(armed, 1_000_000, 1_000_000), 12.0, places=9)
 
-    def test_the_day_figure_sums_the_calls_of_that_day(self) -> None:
+    def test_the_day_figure_sums_the_priced_calls_of_that_day(self) -> None:
+        self.store.mkdir(parents=True)
+        (self.store / "config.json").write_text(
+            '{"url": "https://host.example/x"}', encoding="utf-8"
+        )
+        armed = config.load_config(self.store)
+        assert armed is not None
+        priced = row(
+            "2026-12-02T09:00:00.000Z", config.cost_usd(armed, 100_000, 10_000)
+        )
+        priced["prompt_tokens"] = 100_000
+        priced["completion_tokens"] = 10_000
+        self.assertAlmostEqual(priced["cost_usd"], 0.225, places=9)
         for log_row in (
             row("2026-11-30T00:10:00.000Z", 1.5),
             row("2026-11-30T23:59:00.000Z", 0.5),
             row("2026-12-01T00:01:00.000Z", 2.25),
             row("2026-12-01T02:00:00.000Z", 0.0, outcome="timeout"),
+            priced,
         ):
             calls.append(self.store, log_row)
         rows = calls.read(self.store)
-        self.assertEqual(len(rows), 4)
-        self.assertEqual(
-            calls.day_spend(rows), {"2026-11-30": 2.0, "2026-12-01": 2.25}
-        )
+        self.assertEqual(len(rows), 5)
+        spend = calls.day_spend(rows)
+        self.assertEqual(sorted(spend), ["2026-11-30", "2026-12-01", "2026-12-02"])
+        self.assertAlmostEqual(spend["2026-11-30"], 2.0, places=9)
+        self.assertAlmostEqual(spend["2026-12-01"], 2.25, places=9)
+        self.assertAlmostEqual(spend["2026-12-02"], 0.225, places=9)
         self.assertAlmostEqual(calls.worst_day(rows), 2.25, places=9)
         self.assertFalse(calls.over_kill_line(rows))
 

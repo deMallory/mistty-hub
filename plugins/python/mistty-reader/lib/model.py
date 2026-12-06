@@ -75,7 +75,14 @@ def chat_complete(
     except urllib.error.HTTPError as error:
         raise CallFailed(f"http_{error.code}") from error
     except (TimeoutError, OSError) as error:
-        reason = "timeout" if isinstance(error, TimeoutError) else "unreachable"
+        # A connect-phase timeout arrives as URLError around socket.timeout,
+        # which is an OSError and not a TimeoutError: check the reason too.
+        reason = (
+            "timeout"
+            if isinstance(error, TimeoutError)
+            or isinstance(getattr(error, "reason", None), TimeoutError)
+            else "unreachable"
+        )
         raise CallFailed(reason) from error
     try:
         payload = json.loads(raw.decode("utf-8"))

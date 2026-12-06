@@ -20,6 +20,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 
 PLUGIN = Path(__file__).resolve().parents[1]
 HOOK = PLUGIN / "hooks" / "reader.py"
@@ -27,6 +28,7 @@ sys.path.insert(0, str(PLUGIN / "lib"))
 
 import calls
 import config
+import model
 
 CALL_TIMEOUT_S = 25.0
 HOOK_FAST_S = 2.5
@@ -207,6 +209,7 @@ class HangingTests(FailOpenCase):
             rows = wait_for_calls(self.store)
         finally:
             listener.close()
+        self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["outcome"], "timeout")
         self.assert_no_text(rows[0])
 
@@ -223,6 +226,7 @@ class HttpErrorTests(FailOpenCase):
         finally:
             server.shutdown()
             server.server_close()
+        self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["outcome"], "http_500")
         self.assert_no_text(rows[0])
 
@@ -239,6 +243,7 @@ class BadBodyTests(FailOpenCase):
         finally:
             server.shutdown()
             server.server_close()
+        self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["outcome"], "bad_body")
         self.assert_no_text(rows[0])
 
@@ -255,6 +260,7 @@ class SchemaTests(FailOpenCase):
         finally:
             server.shutdown()
             server.server_close()
+        self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["outcome"], "schema_invalid")
         self.assertGreater(rows[0]["cost_usd"], 0.0)
         self.assert_no_text(rows[0])
@@ -269,6 +275,7 @@ class SchemaTests(FailOpenCase):
         finally:
             server.shutdown()
             server.server_close()
+        self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["outcome"], "schema_invalid")
         self.assert_no_text(rows[0])
 
@@ -296,3 +303,44 @@ class OffTests(FailOpenCase):
         self.assertTrue((self.store / "off" / "s1.txt").exists())
         self.assertEqual(calls.read(self.store), [])
         self.assertIsNone(config.load_config(self.store))
+
+
+class Raiser:
+    """An opener that raises one error instead of opening anything."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def open(self, request: object, timeout: float | None = None) -> object:
+        raise self.error
+
+
+def call_with(error: Exception) -> str:
+    original = model._OPENER
+    try:
+        model._OPENER = Raiser(error)
+        with unittest.TestCase().assertRaises(model.CallFailed) as caught:
+            model.chat_complete(
+                url="http://127.0.0.1:1/v1/chat/completions",
+                model="mistral-medium-3.5",
+                system="system",
+                prompt="card",
+                timeout_s=1.0,
+                max_tokens=10,
+            )
+    finally:
+        model._OPENER = original
+    return caught.exception.reason
+
+
+class TimeoutReasonTests(unittest.TestCase):
+    def test_a_connect_phase_timeout_is_recorded_as_timeout(self) -> None:
+        error = urllib.error.URLError(socket.timeout("timed out"))
+        self.assertEqual(call_with(error), "timeout")
+
+    def test_a_refused_connection_is_recorded_as_unreachable(self) -> None:
+        error = urllib.error.URLError(ConnectionRefusedError(61, "refused"))
+        self.assertEqual(call_with(error), "unreachable")
+
+    def test_a_read_timeout_is_recorded_as_timeout(self) -> None:
+        self.assertEqual(call_with(TimeoutError("timed out")), "timeout")

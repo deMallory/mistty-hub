@@ -63,6 +63,11 @@ def _positive(raw: dict[str, Any], key: str) -> int:
     return value if value > 0 else int(DEFAULTS[key])
 
 
+def _positive_float(raw: dict[str, Any], key: str) -> float:
+    value = _number(raw, key)
+    return value if value > 0 else float(DEFAULTS[key])
+
+
 def _text(raw: dict[str, Any], key: str) -> str:
     value = raw.get(key)
     return value.strip() if isinstance(value, str) else ""
@@ -99,7 +104,7 @@ def load_config(store: Path) -> ReaderConfig | None:
         url=url,
         model=_text(raw, "model") or DEFAULT_MODEL,
         api_key_env_var=key_env_var or None,
-        timeout_s=_number(raw, "timeout_s"),
+        timeout_s=_positive_float(raw, "timeout_s"),
         max_tokens=_positive(raw, "max_tokens"),
         input_price_per_mtok=_number(raw, "input_price_per_mtok"),
         output_price_per_mtok=_number(raw, "output_price_per_mtok"),

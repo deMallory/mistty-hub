@@ -134,18 +134,36 @@ def validate(text: str) -> dict[str, Any] | None:
     return reply if _ok(SCHEMA, reply) else None
 
 
-def evidence_holds(reply: dict[str, Any], card: str) -> bool:
-    """Whether every risk cites a card field the card text actually carries.
+def _bracket(line: str) -> str:
+    """The text inside the last bracketed source of a card line, or ""."""
+    start = line.rfind("[")
+    end = line.rfind("]")
+    if start == -1 or end <= start:
+        return ""
+    return line[start + 1 : end]
 
-    A field is held when the card names it, either as the line's label or as its
-    bracketed source, which is the card's own rule that every field names where
-    it came from.
+
+def evidence_holds(reply: dict[str, Any], card: str) -> bool:
+    """Whether every risk cites a card field at that field's own source.
+
+    A field is held when some card line names it as the label and that line's
+    bracketed source carries the source the risk repeats, which is the card's own
+    rule that every field names where it came from.
     """
+    lines = card.splitlines()
     for risk in reply.get("risks") or ():
         for item in risk.get("evidence") or ():
             field = item.get("card_field") if isinstance(item, dict) else None
+            source = item.get("source") if isinstance(item, dict) else None
             if not isinstance(field, str) or not field.strip():
                 return False
-            if field.strip().lower() not in card.lower():
+            if not isinstance(source, str) or not source.strip():
+                return False
+            line = next(
+                (row for row in lines if field.strip().lower() in row.lower()), None
+            )
+            if line is None:
+                return False
+            if source.strip().lower() not in _bracket(line).lower():
                 return False
     return True
