@@ -34,10 +34,27 @@ class Labels(unittest.TestCase):
 
         self.assertEqual(
             [steer["label"] for steer in found],
-            ["recorded_only", "joined", "recorded_only", "joined"],
+            ["malformed", "joined", "recorded_only", "joined", "recorded_only"],
         )
         self.assertEqual(
-            [steer["delivered"] for steer in found], [False, True, False, True]
+            [steer["delivered"] for steer in found],
+            [False, True, False, True, False],
+        )
+
+    def test_the_labels_come_back_newest_first(self) -> None:
+        found = steers.labels(
+            steers.read(self.home), target="sess-a", until_ms=UNTIL
+        )
+
+        self.assertEqual(
+            [steer["ts"] for steer in found],
+            [
+                "2026-12-06T10:15:00Z",
+                "2026-12-06T10:10:00Z",
+                "2026-12-06T10:05:00Z",
+                "2026-12-06T10:00:00Z",
+                "2026-12-06T09:30:00Z",
+            ],
         )
 
     def test_a_refused_steer_is_not_a_delivery(self) -> None:
@@ -50,13 +67,30 @@ class Labels(unittest.TestCase):
         for steer in refused:
             self.assertFalse(steer["delivered"])
 
-    def test_a_steer_after_the_record_is_not_counted(self) -> None:
+    def test_a_word_outside_the_outcome_set_is_malformed(self) -> None:
+        found = steers.labels(
+            steers.read(self.home), target="sess-a", until_ms=UNTIL
+        )
+
+        bogus = [steer for steer in found if steer["ts"] == "2026-12-06T10:15:00Z"]
+        self.assertEqual(len(bogus), 1)
+        self.assertEqual(bogus[0]["label"], "malformed")
+        self.assertFalse(bogus[0]["delivered"])
+
+    def test_a_steer_outside_the_task_window_is_not_counted(self) -> None:
         found = steers.labels(
             steers.read(self.home), target="sess-a", until_ms=WINDOW_END
         )
 
-        self.assertEqual(len(found), 3)
-        self.assertEqual(found[-1]["label"], "recorded_only")
+        self.assertEqual(
+            [steer["ts"] for steer in found],
+            [
+                "2026-12-06T10:05:00Z",
+                "2026-12-06T10:00:00Z",
+                "2026-12-06T09:30:00Z",
+            ],
+        )
+        self.assertEqual(found[0]["label"], "recorded_only")
 
     def test_a_steer_on_another_target_is_not_counted(self) -> None:
         found = steers.labels(
@@ -69,7 +103,7 @@ class Labels(unittest.TestCase):
     def test_a_grant_line_is_not_a_steer(self) -> None:
         lines = steers.read(self.home)
 
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(len(lines), 6)
         for line in lines:
             self.assertEqual(line["kind"], "steer")
 

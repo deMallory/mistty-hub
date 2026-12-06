@@ -26,20 +26,47 @@ class OutcomeError(Exception):
     """A record that must not be written."""
 
 
-def read(store: Path) -> list[dict[str, Any]]:
-    """Every record in the ledger, oldest first; a broken line is skipped."""
+def scan(store: Path) -> tuple[list[dict[str, Any]], int]:
+    """Every record in the ledger, oldest first, and the lines that do not parse."""
     try:
         lines = outcomes_path(store).read_text(encoding="utf-8").splitlines()
     except OSError:
-        return []
+        return [], 0
     found: list[dict[str, Any]] = []
+    broken = 0
     for line in lines:
+        if not line.strip():
+            continue
         try:
             entry = json.loads(line)
         except ValueError:
+            broken += 1
             continue
         if isinstance(entry, dict):
             found.append(entry)
+        else:
+            broken += 1
+    return found, broken
+
+
+def read(store: Path) -> list[dict[str, Any]]:
+    """Every record in the ledger, oldest first; a broken line is skipped."""
+    return scan(store)[0]
+
+
+def ledger(store: Path) -> list[dict[str, Any]]:
+    """Every record, refused while a line of the ledger does not parse.
+
+    One-per-task holds over the readable lines only, so a corrupt line can hide
+    a second record for the same task. The next write refuses until the operator
+    repairs or moves the line that broke.
+    """
+    found, broken = scan(store)
+    if broken:
+        raise OutcomeError(
+            f"{outcomes_path(store).name} holds {broken} line(s) that do not parse: "
+            "repair or move the ledger before the next record"
+        )
     return found
 
 
@@ -59,6 +86,7 @@ def check(
     outcome: str,
     proof_kind: str | None,
     proof_ref: str | None,
+    proof_at: str | None = None,
 ) -> None:
     """Refuse a record that breaks one-per-task or the proof rule."""
     if task_id in existing:
@@ -70,7 +98,7 @@ def check(
             raise OutcomeError("a failure needs --proof-kind of tool-call, revert or restart")
         if not (proof_ref or "").strip():
             raise OutcomeError("a failure needs --proof-ref naming the proof")
-    elif proof_kind is not None or proof_ref is not None:
+    elif proof_kind is not None or proof_ref is not None or proof_at is not None:
         raise OutcomeError("a success carries no proof")
 
 
@@ -86,14 +114,21 @@ def build(
     pool_stamp: str,
     now_ms: int,
     already_done: set[int] | None,
+    proof_at_ms: int | None = None,
+    peer_nudges: int | None = None,
+    governance_misses: int = 0,
 ) -> dict[str, Any]:
     """One record, from the pool entry, the labelled steers and the proof.
 
     `already_done` is the operator's judgement per steer: None leaves every
     steer's flag null, a set marks the listed indices true and the rest false.
+    `proof_at_ms` dates the failure the proof names, so the kill-line reader can
+    tell a steer that came before it from one that came after. `peer_nudges`
+    stays null until the governor's session is named, because no holder can be
+    told from the governor without it.
     """
     proof = (
-        {"kind": proof_kind, "ref": proof_ref}
+        {"kind": proof_kind, "ref": proof_ref, "at": iso(proof_at_ms or now_ms)}
         if outcome == "failure"
         else None
     )
@@ -127,6 +162,8 @@ def build(
             "source": source,
             "episodes": list(damage_episodes),
         },
+        "peer_nudges": peer_nudges,
+        "governance_misses": governance_misses,
         "pool_stamp": pool_stamp,
         "recorder": RECORDER,
     }

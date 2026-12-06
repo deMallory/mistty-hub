@@ -4,11 +4,14 @@
     python3 bin/mistty-pilot.py verify
     python3 bin/mistty-pilot.py label TASK [--session ID]
     python3 bin/mistty-pilot.py task-outcome TASK success|failure [--proof-kind K]
-        [--proof-ref R] [--session ID] [--already-done 1,3] [--note TEXT]
+        [--proof-ref R] [--proof-at TS] [--session ID] [--governor ID]
+        [--already-done 1,3] [--note TEXT]
     python3 bin/mistty-pilot.py kill-line
 
 A refusal prints `refused: <reason>` on stderr and exits 2. `label` prints one
-numbered steer per line; the numbers are the ones `--already-done` takes.
+numbered steer per line, newest first; the numbers are the ones
+`--already-done` takes. `--governor` names the governor's session, which is
+what tells a peer nudge from the governor's own steer.
 """
 
 from __future__ import annotations
@@ -165,20 +168,38 @@ def task_outcome(args: argparse.Namespace) -> int:
     home = paths.home_dir()
     frozen = pool.frozen_pool(store)
     entry = pool.entry_for(frozen, args.task_id)
-    records = outcome.read(store)
+    records = outcome.ledger(store)
+    proof_at_ms = None
+    if args.proof_at is not None:
+        proof_at_ms = steers.epoch_ms(args.proof_at)
+        if proof_at_ms is None:
+            raise outcome.OutcomeError(
+                f"--proof-at {args.proof_at!r} is not a UTC ISO 8601 stamp"
+            )
     outcome.check(
         existing=outcome.recorded_ids(records),
         task_id=args.task_id,
         outcome=args.outcome,
         proof_kind=args.proof_kind,
         proof_ref=args.proof_ref,
+        proof_at=args.proof_at,
     )
     session = resolve_session(args, entry)
     now = outcome.now_ms()
+    lines = steers.read(home) if session is not None else []
     labelled = (
-        steers.labels(steers.read(home), target=session, until_ms=now)
+        steers.labels(lines, target=session, until_ms=now)
         if session is not None
         else []
+    )
+    governor = str(args.governor) if args.governor else None
+    nudges = (
+        steers.peer_nudges(lines, target=session, governor=governor)
+        if session is not None and governor is not None
+        else None
+    )
+    misses = (
+        steers.governance_misses(lines, target=session) if session is not None else 0
     )
     rows = incidents.read(home)
     episodes: list[str] = []
@@ -202,6 +223,9 @@ def task_outcome(args: argparse.Namespace) -> int:
         pool_stamp=str(frozen["stamp"]),
         now_ms=now,
         already_done=index_set(args.already_done, len(labelled)),
+        proof_at_ms=proof_at_ms,
+        peer_nudges=nudges,
+        governance_misses=misses,
     )
     if args.note:
         record["note"] = str(args.note)
@@ -253,7 +277,9 @@ def build_parser() -> argparse.ArgumentParser:
     outcome_cmd.add_argument("outcome", choices=sorted(outcome.OUTCOMES))
     outcome_cmd.add_argument("--proof-kind", choices=sorted(outcome.PROOF_KINDS))
     outcome_cmd.add_argument("--proof-ref")
+    outcome_cmd.add_argument("--proof-at", help="the proof's UTC time, as Z stamp")
     outcome_cmd.add_argument("--session")
+    outcome_cmd.add_argument("--governor", help="the governor's session id")
     outcome_cmd.add_argument("--already-done")
     outcome_cmd.add_argument("--note")
     outcome_cmd.set_defaults(handler=task_outcome)

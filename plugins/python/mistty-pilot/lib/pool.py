@@ -28,7 +28,12 @@ STEER_SOURCES = ("wait_open", "ask_unanswered", "dirty_turn_end", "ledger_silent
 STEER_SOURCES_DROPPED = {
     "code:limit-reached": "No 3.x condition names an iteration limit end, so the source cannot fire",
     "code:stall": "No 3.x condition measures turn silence, so the source cannot fire",
-    "code:spin": "The watcher's closed condition set has no spin, and the lab dropped it as unproducible",
+    # The lab's own reason, quoted from the preregistration it froze with.
+    "code:spin": (
+        "As defined (MTY-588) it needs back-to-back reasoning entries with the "
+        "same text; the lead's turns never produce them, so it cannot fire. "
+        "Dropped for pilot two, not redefined."
+    ),
 }
 
 
@@ -115,7 +120,7 @@ def freeze(
     steer_sources: Iterable[str] = STEER_SOURCES,
     dropped: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Write one frozen pool; an empty pool or a repeated run_order refuses."""
+    """Write one frozen pool; an empty pool, a repeated id or order refuses."""
     if pool_path(store).exists():
         raise PoolError("a pool is already frozen: it is never rewritten")
     entries = [dict(task) for task in tasks]
@@ -131,6 +136,9 @@ def freeze(
             if not isinstance(entry.get(key), str) or not entry[key]:
                 raise PoolError(f"task {entry.get('task_id')!r} has no {key}")
         entry.setdefault("baseline_failure_rate", None)
+    ids = [entry["task_id"] for entry in entries]
+    if len(set(ids)) != len(ids):
+        raise PoolError("two tasks share a task_id")
     entries.sort(key=lambda entry: entry["run_order"])
     pool: dict[str, Any] = {
         "format": FORMAT,

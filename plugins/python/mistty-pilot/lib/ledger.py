@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from steers import epoch_ms
+
 DISRUPTION_PROOFS = frozenset({"revert", "restart"})
 FIRES = "fires"
 CLEAR = "clear"
@@ -37,6 +39,25 @@ def _proof_kind(record: dict[str, Any]) -> str | None:
     return kind if isinstance(kind, str) else None
 
 
+def _steer_preceded_the_proof(record: dict[str, Any]) -> bool:
+    """True when a delivered steer is dated at or before the proof's moment.
+
+    The plan's disruption is a failure whose delivered steer came before the
+    proof, so a steer sent after the failure never counts. A record whose proof
+    carries no time cannot be placed against a steer, so it does not count.
+    """
+    proof = record.get("proof")
+    at = proof.get("at") if isinstance(proof, dict) else None
+    proof_at = epoch_ms(at) if at is not None else None
+    if proof_at is None:
+        return False
+    for steer in _delivered(record):
+        sent = epoch_ms(steer.get("ts"))
+        if sent is not None and sent <= proof_at:
+            return True
+    return False
+
+
 def _damaged(record: dict[str, Any]) -> bool:
     damage = record.get("damage")
     return isinstance(damage, dict) and damage.get("seen") is True
@@ -61,7 +82,7 @@ def summarise(pool: dict[str, Any], records: list[dict[str, Any]]) -> dict[str, 
         for record in mine
         if record.get("outcome") == "failure"
         and _proof_kind(record) in DISRUPTION_PROOFS
-        and _delivered(record)
+        and _steer_preceded_the_proof(record)
     ]
     damaged = [record for record in mine if _delivered(record) and _damaged(record)]
     return {

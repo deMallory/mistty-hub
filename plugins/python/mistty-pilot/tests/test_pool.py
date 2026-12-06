@@ -129,6 +129,18 @@ class Freeze(unittest.TestCase):
 
         self.assertIn("run_order", str(refused.exception))
 
+    def test_a_repeated_task_id_refuses(self) -> None:
+        with self.assertRaises(pool.PoolError) as refused:
+            pool.freeze(
+                store=self.store,
+                pilot="p",
+                approved_by="a",
+                tasks=[task("T1", 1), task("T1", 2, "/pilot/two")],
+                now_ms=NOW,
+            )
+
+        self.assertIn("task_id", str(refused.exception))
+
     def test_a_task_without_a_worktree_refuses(self) -> None:
         with self.assertRaises(pool.PoolError) as refused:
             pool.freeze(

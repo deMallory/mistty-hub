@@ -14,7 +14,7 @@
   "steer_sources_dropped": {
     "code:limit-reached": "No 3.x condition names an iteration limit end, so the source cannot fire",
     "code:stall": "No 3.x condition measures turn silence, so the source cannot fire",
-    "code:spin": "The watcher's closed condition set has no spin, and the lab dropped it as unproducible"
+    "code:spin": "As defined (MTY-588) it needs back-to-back reasoning entries with the same text; the lead's turns never produce them, so it cannot fire. Dropped for pilot two, not redefined."
   },
   "already_done_share_limit": 0.2,
   "judging_floor": 5,
@@ -37,5 +37,5 @@
       "baseline_failure_rate": null
     }
   ],
-  "stamp": "sha256:c984540adc97c171759781a9ec956962972091fc336afd8f41b91890f2bf258f"
+  "stamp": "sha256:e5073df0f5b0bb063d97c4f05b5a28e5fb5542fa87a7c6aa311d85cc533ae2c0"
 }

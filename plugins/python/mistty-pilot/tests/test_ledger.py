@@ -18,8 +18,12 @@ def frozen() -> dict[str, object]:
     return json.loads((FIXTURES / "pool-frozen.json").read_text(encoding="utf-8"))
 
 
-def steer(delivered: bool = True, already_done: bool | None = None) -> dict[str, object]:
-    return {"delivered": delivered, "already_done": already_done}
+def steer(
+    delivered: bool = True,
+    already_done: bool | None = None,
+    at: str = "2026-12-06T10:00:00Z",
+) -> dict[str, object]:
+    return {"ts": at, "delivered": delivered, "already_done": already_done}
 
 
 def record(
@@ -28,12 +32,14 @@ def record(
     *,
     steers: list[dict[str, object]] | None = None,
     proof_kind: str | None = None,
+    proof_at: str | None = "2026-12-06T10:05:00Z",
     damaged: bool = False,
 ) -> dict[str, object]:
+    proof = {"kind": proof_kind, "ref": "x", "at": proof_at} if proof_kind else None
     return {
         "task_id": task_id,
         "outcome": word,
-        "proof": {"kind": proof_kind, "ref": "x"} if proof_kind else None,
+        "proof": proof,
         "steers": steers or [],
         "damage": {"seen": damaged, "source": "incident" if damaged else "none", "episodes": []},
     }
@@ -61,6 +67,56 @@ class Lines(unittest.TestCase):
         self.assertEqual(summary["recoveries"], 1)
         self.assertEqual(summary["disruptions"], 1)
         self.assertEqual(ledger.verdicts(summary)[0]["state"], ledger.FIRES)
+
+    def test_a_steer_sent_after_the_proof_is_not_a_disruption(self) -> None:
+        summary = ledger.summarise(
+            frozen(),
+            [
+                record(
+                    "TASK-1",
+                    "failure",
+                    steers=[steer(at="2026-12-06T10:10:00Z")],
+                    proof_kind="revert",
+                    proof_at="2026-12-06T10:06:00Z",
+                ),
+                record("TASK-2", "success", steers=[steer() for _ in range(5)]),
+            ],
+        )
+
+        self.assertEqual(summary["disruptions"], 0)
+        self.assertEqual(ledger.verdicts(summary)[0]["state"], ledger.CLEAR)
+
+    def test_a_steer_sent_before_the_proof_is_a_disruption(self) -> None:
+        summary = ledger.summarise(
+            frozen(),
+            [
+                record(
+                    "TASK-1",
+                    "failure",
+                    steers=[steer(at="2026-12-06T10:00:00Z")],
+                    proof_kind="restart",
+                    proof_at="2026-12-06T10:06:00Z",
+                )
+            ],
+        )
+
+        self.assertEqual(summary["disruptions"], 1)
+
+    def test_a_proof_without_a_time_is_not_a_disruption(self) -> None:
+        summary = ledger.summarise(
+            frozen(),
+            [
+                record(
+                    "TASK-1",
+                    "failure",
+                    steers=[steer()],
+                    proof_kind="revert",
+                    proof_at=None,
+                )
+            ],
+        )
+
+        self.assertEqual(summary["disruptions"], 0)
 
     def test_a_clear_run_keeps_the_first_line_clear(self) -> None:
         summary = ledger.summarise(

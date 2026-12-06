@@ -101,7 +101,8 @@ class ProofDamage(unittest.TestCase):
 
         self.assertTrue(record["damage"]["seen"])
         self.assertEqual(record["damage"]["source"], "proof")
-        self.assertEqual(record["proof"], {"kind": "revert", "ref": "512cdde"})
+        self.assertEqual(record["proof"]["kind"], "revert")
+        self.assertEqual(record["proof"]["ref"], "512cdde")
 
 
 if __name__ == "__main__":

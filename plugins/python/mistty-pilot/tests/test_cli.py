@@ -164,6 +164,94 @@ class Command(unittest.TestCase):
         self.assertEqual(done.returncode, 2)
         self.assertIn("needs --proof-kind", done.stderr)
 
+    def test_task_outcome_records_a_revert_failure(self) -> None:
+        self.assertEqual(self.freeze().returncode, 0)
+        self.write_steers([self.steer()])
+
+        done = run(
+            [
+                "task-outcome",
+                "T1",
+                "failure",
+                "--proof-kind",
+                "revert",
+                "--proof-ref",
+                "512cdde",
+                "--session",
+                "sess-a",
+            ],
+            self.home,
+        )
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        record = json.loads(
+            (self.store / "outcomes.jsonl").read_text(encoding="utf-8").splitlines()[0]
+        )
+        self.assertEqual(record["outcome"], "failure")
+        self.assertEqual(record["proof"]["kind"], "revert")
+        self.assertEqual(record["proof"]["ref"], "512cdde")
+        self.assertEqual(record["proof"]["at"], record["ts"])
+        self.assertTrue(record["damage"]["seen"])
+        self.assertEqual(record["damage"]["source"], "proof")
+
+    def test_a_peer_nudge_and_a_grantless_steer_land_as_counts(self) -> None:
+        self.assertEqual(self.freeze().returncode, 0)
+        peer = {**self.steer(), "holder_session_id": "peer-2"}
+        grantless = {
+            **self.steer("queued_only"),
+            "granted": False,
+            "grant_id": None,
+        }
+        self.write_steers([self.steer(), peer, grantless])
+
+        done = run(
+            [
+                "task-outcome",
+                "T1",
+                "success",
+                "--session",
+                "sess-a",
+                "--governor",
+                "gov-1",
+            ],
+            self.home,
+        )
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        record = json.loads(
+            (self.store / "outcomes.jsonl").read_text(encoding="utf-8").splitlines()[0]
+        )
+        self.assertEqual(record["peer_nudges"], 1)
+        self.assertEqual(record["governance_misses"], 1)
+
+    def test_a_corrupt_ledger_line_refuses_the_next_record(self) -> None:
+        self.assertEqual(self.freeze().returncode, 0)
+        with (self.store / "outcomes.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write("{ not json\n")
+
+        done = run(
+            ["task-outcome", "T1", "success", "--session", "sess-a"], self.home
+        )
+
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("do not parse", done.stderr)
+
+    @unittest.skipUnless(
+        hasattr(os, "geteuid") and os.geteuid() != 0,
+        "a root user writes into a folder it cannot write to",
+    )
+    def test_verify_reports_a_worktree_the_sandbox_denies(self) -> None:
+        read_only = self.home / "read-only"
+        read_only.mkdir()
+        read_only.chmod(0o500)
+        self.addCleanup(read_only.chmod, 0o700)
+        self.assertEqual(self.freeze(read_only).returncode, 0)
+
+        verified = run(["verify"], self.home)
+
+        self.assertEqual(verified.returncode, 2)
+        self.assertIn("Permission denied", verified.stderr)
+
     def test_label_prints_numbered_delivered_steers(self) -> None:
         self.assertEqual(self.freeze().returncode, 0)
         self.write_steers([self.steer(), self.steer("recorded_only")])
