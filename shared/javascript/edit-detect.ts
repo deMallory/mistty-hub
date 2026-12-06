@@ -45,6 +45,20 @@ const GIT_CHECKED_AS = new Map([
   [ 'show', 'log' ],
   [ 'blame', 'diff' ],
 ]);
+// A call that reaches past the session's own worktree. Each name is what a
+// refusal names and what one `yes` releases: the remote branch, a commit another
+// session may hold, the pull or merge request, the shared stash stack, a live
+// worktree, another session's files, and the working tree itself.
+export const SHARED_CLASSES: readonly string[] =
+  [ 'push', 'amend', 'merge', 'stash', 'worktree', 'checkout', 'reset' ];
+const FORCE_PUSH_FLAGS = new Set([ '-f', '--force', '--force-with-lease', '--force-if-includes' ]);
+const SHARED_PUSH_FLAGS = new Set([ '--delete', '-d', '--all', '--mirror', '--prune', '--tags' ]);
+const PROTECTED_BRANCHES = new Set([ 'main', 'master' ]);
+const PROTECTED_PREFIXES = [ 'release/' ];
+const WORKTREE_SUBCOMMANDS = new Set([ 'remove', 'rm', 'prune', 'move' ]);
+// Programs that run another one, so the class is the command after them.
+const COMMAND_WRAPPERS = new Set([ 'command', 'env', 'exec', 'nohup', 'sudo', 'time', 'xargs' ]);
+const GIT_OPTIONS_WITH_VALUE = new Set([ '-C', '-c', '--git-dir', '--work-tree', '--namespace' ]);
 const RG_EXEC_OPTIONS = new Set([ '--pre', '--hostname-bin' ]);
 const TEST_DIR_NAMES = new Set([ 'test', 'tests', '__tests__' ]);
 const TEST_FILE_SUFFIXES = [ '_test.py', '.test.ts', '.spec.ts', '.test.js', '.spec.js' ];
@@ -124,6 +138,157 @@ export const commandMutates = (tokens: readonly string[]): boolean => {
 
   return analyzeShellCommandPolicy(tokens).requiresApproval;
 };
+
+/**
+ * The shared class a shell call reaches, or null when it stays in the worktree.
+ * The seven classes reach past the session's own worktree, where another
+ * session may hold the branch, the worktree or the stash stack, so a session's
+ * own answer cannot lift them. A command the lexer cannot read has no class:
+ * it is still a mutation, and the mode gates answer it.
+ */
+export const sharedClass = (call: ToolCall): string | null => {
+  if (!SHELLS.has(call.tool) || null === call.command || call.overridden) {return null}
+  const { parts } = splitShell(call.command);
+
+  if (null === parts) {return null}
+
+  for (const part of parts) {
+    let tokens: string[];
+
+    try {
+      tokens = shlexSplit(part);
+    } catch {
+      continue;
+    }
+    const [ named, args ] = programOf(tokens);
+    const found = classOf(named, args);
+
+    if (null !== found) {return found}
+  }
+
+  return null;
+};
+
+/** The program and its arguments, past `env`, `sudo` and their own options. */
+const programOf = (tokens: readonly string[]): [string, string[]] => {
+  let rest = [ ...tokens ];
+  while (0 < rest.length && COMMAND_WRAPPERS.has(rest[0] as string)) {
+    rest = rest.slice(1);
+    while (0 < rest.length && (rest[0] as string).startsWith('-')) {rest = rest.slice(1)}
+  }
+
+  return 0 === rest.length ? [ '', [] ] : [ rest[0] as string, rest.slice(1) ];
+};
+
+/** The shared class one command runs, or null when it runs none. */
+const classOf = (program: string, args: readonly string[]): string | null => {
+  if ('gh' === program) {return isPair(args, 'pr', 'merge') ? 'merge' : null}
+
+  if ('glab' === program) {return isPair(args, 'mr', 'merge') ? 'merge' : null}
+
+  if ('git' !== program) {return null}
+  const rest = withoutGitOptions(args);
+
+  if (0 === rest.length) {return null}
+  const tail = rest.slice(1);
+  switch (rest[0]) {
+  case 'push':
+    return pushClass(tail);
+  case 'commit':
+    return tail.includes('--amend') ? 'amend' : null;
+  case 'stash':
+    return 'stash';
+  case 'worktree':
+    return 0 < tail.length && WORKTREE_SUBCOMMANDS.has(tail[0] as string) ? 'worktree' : null;
+  case 'checkout':
+    return checkoutTakesPaths(tail) ? 'checkout' : null;
+  case 'restore':
+    return 'checkout';
+  case 'reset':
+    return tail.includes('--hard') ? 'reset' : null;
+  case 'clean':
+    return cleanForced(tail) ? 'reset' : null;
+  default:
+    return null;
+  }
+};
+
+/** Whether the arguments start with the two words named. */
+const isPair = (args: readonly string[], first: string, second: string): boolean =>
+  first === args[0] && second === args[1];
+
+/** The arguments past git's global options: `-C dir`, `-c key=value`, `--no-pager`. */
+const withoutGitOptions = (args: readonly string[]): string[] => {
+  let rest = [ ...args ];
+  while (0 < rest.length && (rest[0] as string).startsWith('-')) {
+    const option = rest[0] as string;
+    rest = rest.slice(1);
+
+    if (GIT_OPTIONS_WITH_VALUE.has(option) && 0 < rest.length) {rest = rest.slice(1)}
+  }
+
+  return rest;
+};
+
+/** Whether the push reaches a shared ref: a force, a delete, or a protected branch. */
+const pushClass = (args: readonly string[]): string | null => {
+  for (const arg of args) {
+    if (arg.startsWith('+')) {return 'push'}
+
+    if (arg.startsWith('-')) {
+      if (forceFlag(arg) || SHARED_PUSH_FLAGS.has(arg.split('=')[0] ?? '')) {return 'push'}
+      continue;
+    }
+    const destination = destinationOf(arg);
+
+    if (
+      PROTECTED_BRANCHES.has(destination)
+      || PROTECTED_PREFIXES.some(prefix => destination.startsWith(prefix))
+    ) {
+      return 'push';
+    }
+  }
+
+  return null;
+};
+
+/** The branch a push argument names: the part after its colon, or the whole word. */
+const destinationOf = (arg: string): string => {
+  const colon = arg.indexOf(':');
+  const after = 0 > colon ? '' : arg.slice(colon + 1);
+  const destination = '' === after ? arg : after;
+
+  return destination.replace(/^refs\/heads\//, '').replace(/^refs\//, '');
+};
+
+/** Whether the flag forces the push, alone or inside a cluster like `-fu`. */
+const forceFlag = (arg: string): boolean => {
+  if (FORCE_PUSH_FLAGS.has(arg) || arg.startsWith('--force')) {return true}
+
+  // A cluster of short flags, `-fu`, carries the force of a lone `-f`.
+  return !arg.startsWith('--') && arg.slice(1).includes('f');
+};
+
+/** Whether the checkout or restore names a path rather than a branch. */
+const checkoutTakesPaths = (args: readonly string[]): boolean => {
+  if (args.includes('--')) {return true}
+
+  return args.some(arg => !arg.startsWith('-') && readsAsPath(arg));
+};
+
+/** Whether one word reads as a path rather than a branch name. */
+const readsAsPath = (word: string): boolean => {
+  if ('..' === word || '.' === word) {return true}
+
+  if ([ './', '../', '~', '/' ].some(head => word.startsWith(head))) {return true}
+
+  return word.includes('/') || word.includes('.');
+};
+
+/** Whether the clean carries a forced short flag or `--force`. */
+const cleanForced = (args: readonly string[]): boolean =>
+  args.some(arg => arg.startsWith('-')
+    && ('--force' === arg || (!arg.startsWith('--') && arg.slice(1).includes('f'))));
 
 /** Whether the call touches a secret path or names one in its command. */
 export const touchesSecret = (call: ToolCall): boolean => {

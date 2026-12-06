@@ -21,6 +21,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 from typing import ClassVar, assert_never
 
 _HERE = Path(__file__).resolve().parent
@@ -31,17 +32,33 @@ for _candidate in (_HERE.parent / "_shared", _HERE.parents[3] / "shared" / "pyth
         break
 
 from edit_detect import (  # noqa: E402 - hooks run as scripts after the sys.path insert
+    SHARED_CLASSES,
     ToolCall,
     all_under,
     commit_marker_refusal,
     is_mutation,
     is_test_path,
+    shared_class,
     touches_secret,
 )
 
 CLI = "mistty-gov"
 _GUARDED_WORDS = (CLI, "mistty-hub/gates")
 _ASK_USER = "The user runs it in their own terminal: ask them, then retry. Never run it yourself."
+# One yes releases one call of one class, and dies after this many seconds.
+LEASE_SECONDS = 120.0
+# What each shared class reaches: named in the refusal so the user knows what one
+# yes releases. The order matches SHARED_CLASSES.
+_SHARED_WORDINGS = {
+    "push": "a push that forces, deletes or targets a protected branch",
+    "amend": "an amend of a commit another session may hold",
+    "merge": "a merge of a pull or merge request",
+    "stash": "a change to the shared stash stack",
+    "worktree": "a change to a worktree another session may be running in",
+    "checkout": "a checkout or restore over another session's files",
+    "reset": "a hard reset or a forced clean",
+}
+assert tuple(_SHARED_WORDINGS) == SHARED_CLASSES, "every shared class needs its wording"
 
 
 class Mode(StrEnum):
@@ -147,6 +164,7 @@ class Reason(StrEnum):
     NEEDS_WRITE_GATE = "write gate"
     NEEDS_PLAN = "plan"
     NEEDS_TESTS = "tests"
+    SHARED = "shared"
 
 
 @dataclass(frozen=True)
@@ -154,12 +172,14 @@ class Refusal:
     """The refusal as a value, rendered by refusal_text.
 
     mode is the mode a wording names, when it names one. text carries the
-    pre formatted marker refusal, for Reason.MARKER.
+    pre formatted marker refusal, for Reason.MARKER. shared carries the class
+    name, for Reason.SHARED.
     """
 
     reason: Reason
     mode: str = ""
     text: str = ""
+    shared: str = ""
 
 
 class State:
@@ -342,6 +362,61 @@ def ensure_default(folder: Path) -> State | None:
     return state
 
 
+def lease_path(project: Path) -> Path:
+    """The one lease file a project has, beside its state file."""
+    path = state_path(project)
+    return path.with_name(path.stem + ".yes.json")
+
+
+def grant_lease(project: Path, cls: str) -> Path:
+    """Write the user's yes for one class, replacing any earlier one.
+
+    One file per project, so a second yes never covers two classes. Write then
+    rename, so a hook never reads half a file.
+    """
+    path = lease_path(project)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"project": str(project), "class": cls, "created": time.time()}
+    with tempfile.NamedTemporaryFile(
+        "w", dir=path.parent, suffix=".tmp", delete=False, encoding="utf-8"
+    ) as handle:
+        json.dump(payload, handle, indent=2)
+    os.replace(handle.name, path)
+    return path
+
+
+def leased(folder: Path, cls: str) -> bool:
+    """Whether a live, unused yes for this class stands at the lease path."""
+    project = project_key(folder)
+    try:
+        raw = json.loads(lease_path(project).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(raw, dict) or raw.get("class") != cls:
+        return False
+    created = raw.get("created")
+    if not isinstance(created, (int, float)) or isinstance(created, bool):
+        return False
+    return time.time() - created <= LEASE_SECONDS
+
+
+def consume_lease(folder: Path, cls: str) -> bool:
+    """Take the lease for one call: True for the call that renamed it.
+
+    One rename, so exactly one of two racing calls is released. The `.used` file
+    stays behind and never reads as a lease.
+    """
+    project = project_key(folder)
+    if not leased(project, cls):
+        return False
+    path = lease_path(project)
+    try:
+        os.replace(path, path.with_name(path.name + ".used"))
+    except OSError:
+        return False
+    return True
+
+
 def gate_open(gate: On, wanted: str) -> bool:
     """Whether the named gate stands open on this state."""
     match gate:
@@ -418,7 +493,10 @@ def decide(state: State | None, call: ToolCall) -> str | None:
 def refused(state: State | None, call: ToolCall) -> Refusal | None:
     """Why the call is refused, as a value, or None when it may run.
 
-    The off case is named: a state with no mode is the Off variant.
+    The off case is named: a state with no mode is the Off variant. A call that
+    reaches past the session's own worktree is refused last, whatever the mode's
+    gates say: the mode is the session's own answer, and only the user's yes
+    lifts a shared class.
     """
     if _names_guarded_state(call):
         return Refusal(Reason.GUARDED)
@@ -431,7 +509,18 @@ def refused(state: State | None, call: ToolCall) -> Refusal | None:
     # state is a State here: a None state decodes to the Off variant handled above.
     if isinstance(gate, (Work, Debug, Investigate)) and _all_plan_paths(call, state):
         return None
-    return _mode_refusal(state, call)
+    mode = _mode_refusal(state, call)
+    if mode is not None:
+        return mode
+    return _shared_refusal(state, call)
+
+
+def _shared_refusal(state: State, call: ToolCall) -> Refusal | None:
+    """The shared class the call reaches, unless the user's live yes releases it."""
+    shared = shared_class(call)
+    if shared is None or consume_lease(Path(state.project), shared):
+        return None
+    return Refusal(Reason.SHARED, shared=shared)
 
 
 def refusal_text(refusal: Refusal) -> str:
@@ -459,6 +548,13 @@ def refusal_text(refusal: Refusal) -> str:
             )
         case Reason.NEEDS_TESTS:
             wording = f"Refused: work mode allows only test files until the user approves the tests: `{approve_command('tests')}`. {_ASK_USER}"
+        case Reason.SHARED:
+            wording = (
+                f"Refused: {_SHARED_WORDINGS[refusal.shared]} is shared with other "
+                "sessions, so no session's own answer lifts it. Only the user lifts it: "
+                f"`{CLI} yes {refusal.shared}` in their own terminal releases one call "
+                f"within {LEASE_SECONDS:.0f} seconds. Never run it yourself."
+            )
         case unreachable:
             assert_never(unreachable)
     return wording

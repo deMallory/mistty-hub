@@ -12,12 +12,18 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { real } from '../_shared/edit-detect.ts';
 import { ALIASES, DEFAULT_MODE, GATES, MODES } from '../constants/modes.ts';
+import { LEASE_SECONDS } from '../constants/wordings.ts';
 import { defined } from '../utils/defined.ts';
 import type { GateState, GateVariant, Mode } from '../types/gate-state.ts';
 
 const STATE_HASH_CHARS = 16;
 const HEX_RADIX = 16;
 const HEX_DIGITS = 4;
+const MILLIS_PER_SECOND = 1000;
+
+// The lease lifetime belongs to the wording that names it; the store reads it
+// here, so a caller that already holds the store needs one import.
+export { LEASE_SECONDS };
 
 /**
  * The side-effecting steps StateStore calls. home is the resolved state
@@ -28,6 +34,7 @@ export interface StateDeps {
   home: string;
   readFile: (path: string) => string;
   writeFileAtomic: (path: string, text: string) => void;
+  rename: (from: string, to: string) => void;
   remove: (path: string) => void;
   realpath: (path: string) => string;
   exists: (path: string) => boolean;
@@ -133,6 +140,9 @@ export class StateStore {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(`${path}.tmp`, text, 'utf8');
         renameSync(`${path}.tmp`, path);
+      },
+      rename: (from, to) => {
+        renameSync(from, to);
       },
       remove: path => {
         unlinkSync(path);
@@ -251,5 +261,64 @@ export class StateStore {
   /** Whether a state file exists for the folder. */
   has(folder: string): boolean {
     return this.#deps.exists(this.statePath(this.projectKey(folder)));
+  }
+
+  /** The one lease file a project has, beside its state file. */
+  leasePath(project: string): string {
+    return this.statePath(project).replace(/\.json$/, '.yes.json');
+  }
+
+  /**
+   * Writes the user's yes for one class, replacing any earlier one. One file
+   * per project, so a second yes never covers two classes. Write then rename,
+   * so a hook never reads half a file.
+   */
+  grantLease(project: string, cls: string): string {
+    const path = this.leasePath(project);
+    const payload = { project, class: cls, created: Date.now() / MILLIS_PER_SECOND };
+
+    this.#deps.writeFileAtomic(path, dumpState(payload));
+
+    return path;
+  }
+
+  /**
+   * Whether a live, unused yes for this class stands at the lease path. A
+   * missing, damaged or foreign lease reads as no lease, so the gate asks.
+   */
+  leased(folder: string, cls: string): boolean {
+    let raw: unknown;
+
+    try {
+      raw = JSON.parse(this.#deps.readFile(this.leasePath(this.projectKey(folder))));
+    } catch {
+      return false;
+    }
+
+    if (!isRecord(raw) || raw.class !== cls) {return false}
+    const created = raw.created;
+
+    if ('number' !== typeof created || !Number.isFinite(created)) {return false}
+
+    return Date.now() / MILLIS_PER_SECOND - created <= LEASE_SECONDS;
+  }
+
+  /**
+   * Takes the lease for one call: true for the call that renamed it. One
+   * rename, so exactly one of two racing calls is released. The `.used` file
+   * stays behind and never reads as a lease.
+   */
+  consumeLease(folder: string, cls: string): boolean {
+    if (!this.leased(folder, cls)) {return false}
+
+    const path = this.leasePath(this.projectKey(folder));
+
+    try {
+      this.#deps.rename(path, `${path}.used`);
+    } catch {
+      return false;
+    }
+
+    return true;
   }
 }
