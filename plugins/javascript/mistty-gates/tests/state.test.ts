@@ -40,6 +40,16 @@ const memFs = (files: Record<string, string> = {}): { files: Map<string, string>
           throw enoent();
         }
       },
+      rename: (from, to) => {
+        const text = disk.get(from);
+
+        if (undefined === text) {
+          throw enoent();
+        }
+
+        disk.delete(from);
+        disk.set(to, text);
+      },
       realpath: path => path,
       exists: path => disk.has(path),
     },

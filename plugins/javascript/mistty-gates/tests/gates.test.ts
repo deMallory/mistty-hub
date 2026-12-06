@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import type { ToolCall } from '../../../../shared/javascript/call.ts';
+import { sharedClass } from '../../../../shared/javascript/edit-detect.ts';
+import { Gate } from '../lib/gate.ts';
 import { banner, decide, refused, refusalText, statusText } from '../lib/gates.ts';
-import { decodeGate, StateStore } from '../lib/state.ts';
+import { decodeGate, LEASE_SECONDS, StateStore, stateHome } from '../lib/state.ts';
 import type { GatesDeps } from '../types/gates-deps.ts';
 import type { GateState, Mode } from '../types/gate-state.ts';
 import type { Refusal } from '../types/refusal.ts';
 
 const STORE_HOME = '/home/test/mistty-hub/gates';
+const GOV = fileURLToPath(new URL('../bin/mistty-gov.ts', import.meta.url));
 
 /** A store on an empty in-memory disk; detection flags flip per test. */
 const fakeDetection = (overrides: Partial<Omit<GatesDeps, 'store'>> = {}): GatesDeps => ({
@@ -131,4 +139,159 @@ test('statusText prints off, and per-gate lines for an on state', () => {
   assert.ok(text.includes('Gate plan: open'));
   assert.ok(text.includes('Gate tests: closed'));
   assert.ok(text.includes('Refuses: source edits'));
+});
+
+/** An in-memory StateDeps: a map standing in for the disk, rename included. */
+const memStore = (): { store: StateStore; disk: Map<string, string> } => {
+  const disk = new Map<string, string>();
+  const missing = (): NodeJS.ErrnoException =>
+    Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' });
+  const store = new StateStore({
+    home: STORE_HOME,
+    deps: {
+      readFile: path => {
+        const text = disk.get(path);
+
+        if (undefined === text) {
+          throw missing();
+        }
+
+        return text;
+      },
+      writeFileAtomic: (path, text) => {
+        disk.set(path, text);
+      },
+      rename: (from, to) => {
+        const text = disk.get(from);
+
+        if (undefined === text) {
+          throw missing();
+        }
+
+        disk.delete(from);
+        disk.set(to, text);
+      },
+      remove: path => {
+        disk.delete(path);
+      },
+      realpath: path => path,
+      exists: path => disk.has(path),
+    },
+  });
+
+  return { store, disk };
+};
+
+/** A shell call in one folder, as the gate reads it off a pre_tool event. */
+const shellCall = (command: string, folder: string): ToolCall => ({
+  tool: 'file_system.bash',
+  paths: [],
+  command,
+  cwd: folder,
+  shellCwd: folder,
+  overridden: false,
+});
+
+/** The gate answering one shell command over one store, with the real classifier. */
+const answerShell = (store: StateStore, command: string, folder = '/proj'): string | null => {
+  const gate = new Gate({
+    deps: {
+      readCall: () => shellCall(command, folder),
+      gates: { ...fakeDetection(), store },
+      shared: { classOf: sharedClass, consumeLease: (where, cls) => store.consumeLease(where, cls) },
+    },
+  });
+
+  return gate.answer({ hook_event_name: 'pre_tool', cwd: folder })?.reason ?? null;
+};
+
+/** One command per shared class, in the order SHARED_CLASSES lists them. */
+const SHARED_COMMANDS: Record<string, string> = {
+  push: 'git push --force-with-lease origin feature',
+  amend: 'git commit --amend --no-edit',
+  merge: 'gh pr merge 12 --squash',
+  stash: 'git stash -u',
+  worktree: 'git worktree remove ../wt',
+  checkout: 'git checkout -- src/app.ts',
+  reset: 'git reset --hard origin/main',
+};
+
+/** The class wordings, copied from the Python twin's _SHARED_WORDINGS. */
+const SHARED_WORDING_OF: Record<string, string> = {
+  push: 'a push that forces, deletes or targets a protected branch',
+  amend: 'an amend of a commit another session may hold',
+  merge: 'a merge of a pull or merge request',
+  stash: 'a change to the shared stash stack',
+  worktree: 'a change to a worktree another session may be running in',
+  checkout: 'a checkout or restore over another session\'s files',
+  reset: 'a hard reset or a forced clean',
+};
+
+/** The refusal one class must produce, byte for byte, as the shared fixtures read it. */
+const sharedText = (cls: string): string =>
+  `Refused: ${SHARED_WORDING_OF[cls]} is shared with other sessions, so no session's own answer lifts it. `
+  + `Only the user lifts it: \`mistty-gov yes ${cls}\` in their own terminal releases one call within 120 seconds. `
+  + 'Never run it yourself.';
+
+test('each shared class is refused with its wording', () => {
+  const { store } = memStore();
+
+  store.save(state('work', [ 'plan', 'tests' ]));
+  for (const [ cls, command ] of Object.entries(SHARED_COMMANDS)) {
+    assert.equal(answerShell(store, command), sharedText(cls), cls);
+  }
+});
+
+test('a lease releases exactly one call and then asks again', () => {
+  const { store } = memStore();
+
+  store.save(state('work', [ 'plan', 'tests' ]));
+  assert.equal(answerShell(store, SHARED_COMMANDS.stash), sharedText('stash'));
+  store.grantLease('/proj', 'stash');
+  assert.equal(answerShell(store, SHARED_COMMANDS.stash), null);
+  assert.equal(answerShell(store, SHARED_COMMANDS.stash), sharedText('stash'));
+});
+
+test('a lease for another class releases nothing', () => {
+  const { store } = memStore();
+
+  store.save(state('work', [ 'plan', 'tests' ]));
+  store.grantLease('/proj', 'push');
+  assert.equal(answerShell(store, SHARED_COMMANDS.stash), sharedText('stash'));
+});
+
+test('a lease older than 120 seconds releases nothing', () => {
+  const { store, disk } = memStore();
+
+  store.save(state('work', [ 'plan', 'tests' ]));
+  disk.set(
+    store.leasePath('/proj'),
+    JSON.stringify({ project: '/proj', class: 'stash', created: Date.now() / 1000 - LEASE_SECONDS - 1 }),
+  );
+  assert.equal(answerShell(store, SHARED_COMMANDS.stash), sharedText('stash'));
+});
+
+test('the yes verb writes a one-use lease and says what it releases', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gates-yes-'));
+  const project = join(root, 'repo');
+
+  mkdirSync(project, { recursive: true });
+
+  try {
+    const done = spawnSync(process.execPath, [ GOV, '--project', project, 'yes', 'stash' ], {
+      encoding: 'utf8',
+      env: { ...process.env, VIBE_HOME: join(root, 'vibe-home') },
+    });
+
+    assert.equal(0, done.status, done.stderr);
+    assert.equal(done.stdout, 'One stash call is released within 120 seconds, then the gate asks again.\n');
+
+    const store = new StateStore({ home: stateHome(join(root, 'vibe-home')) });
+
+    store.save({ project: store.projectKey(project), gate: decodeGate('work', [ 'plan', 'tests' ], '') });
+    assert.equal(answerShell(store, SHARED_COMMANDS.stash, project), null);
+    assert.equal(answerShell(store, SHARED_COMMANDS.stash, project), sharedText('stash'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

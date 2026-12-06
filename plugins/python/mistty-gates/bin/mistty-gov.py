@@ -7,6 +7,7 @@ the current directory.
 
     mistty-gov mode <name>        set the mode and close its gates
     mistty-gov approve [gate...]  open one or more gates, or every gate of the mode
+    mistty-gov yes <class>        release one shared class for one call, 120 seconds
     mistty-gov plan               show the project's plan.md and the plan gate
     mistty-gov root-cause <text>  record the root cause (debug mode)
     mistty-gov status             show the mode and the gates
@@ -31,13 +32,16 @@ import gates  # noqa: E402 - hooks run as scripts after the sys.path insert
 def main(argv: list[str] | None = None) -> int:
     args = _arguments(argv)
     state = gates.load(args.project)
-    command: Literal["mode", "approve", "plan", "root-cause", "status", "off"] = args.command
+    command: Literal["mode", "approve", "yes", "plan", "root-cause", "status", "off"] = args.command
     match command:
         case "status":
             print(gates.status_text(state) + _plan_line(args.project))
             return 0
         case "off":
             print("Gate off." if gates.remove(args.project) else "Gate was already off.")
+            return 0
+        case "yes":
+            print(_lease_text(args))
             return 0
         case "mode":
             new_state = _mode_state(args)
@@ -67,6 +71,8 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     approve.add_argument(
         "gate", nargs="*", choices=gates.GATES, help="gates to open; every gate of the mode when none is named"
     )
+    yes = commands.add_parser("yes", help="release one shared class for one call")
+    yes.add_argument("cls", choices=gates.SHARED_CLASSES, help=", ".join(gates.SHARED_CLASSES))
     commands.add_parser("plan", help="show the project's plan.md and the plan gate")
     cause = commands.add_parser("root-cause", help="record the root cause")
     cause.add_argument("text", nargs="+")
@@ -109,6 +115,16 @@ def _recorded_state(args: argparse.Namespace, state: gates.State | None) -> gate
         mode=state.mode,
         approved=approved,
         root_cause=" ".join(args.text),
+    )
+
+
+def _lease_text(args: argparse.Namespace) -> str:
+    """Write the user's yes for one class and say what it releases."""
+    project = gates.project_key(args.project)
+    gates.grant_lease(project, args.cls)
+    return (
+        f"One {args.cls} call is released within {gates.LEASE_SECONDS:.0f} seconds, "
+        "then the gate asks again."
     )
 
 

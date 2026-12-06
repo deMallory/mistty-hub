@@ -8,6 +8,7 @@
  *
  *     mistty-gov mode <name>        set the mode and close its gates
  *     mistty-gov approve [gate...]  open one or more gates, or every gate of the mode
+ *     mistty-gov yes <class>        release one shared class for one call, 120 seconds
  *     mistty-gov plan               show the project's plan.md and the plan gate
  *     mistty-gov root-cause <text>  record the root cause (debug mode)
  *     mistty-gov status             show the mode and the gates
@@ -16,12 +17,14 @@
 
 import { basename, join } from 'node:path';
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { SHARED_CLASSES } from '../_shared/edit-detect.ts';
 import { CLI } from '../constants/cli.ts';
 import { GATES, MODES, MODE_GATES } from '../constants/modes.ts';
 import { statusText } from '../lib/gates.ts';
 import {
   approvedOf,
   decodeGate,
+  LEASE_SECONDS,
   parseMode,
   rootCauseOf,
   StateStore,
@@ -36,7 +39,8 @@ interface Args {
   words: string[];
 }
 
-const USAGE = `usage: ${CLI} [--project <folder>] <mode <name> | approve [gate...] | root-cause <text...> | status | off>`;
+const USAGE = `usage: ${CLI} [--project <folder>] <mode <name> | approve [gate...] | yes <class>`
+  + ' | root-cause <text...> | status | off>';
 
 /** The plan file names the plan verb reads, in the order it tries them. */
 const PLAN_FILES = [ 'plan.md', 'PLAN.md' ];
@@ -193,6 +197,19 @@ const recordedState = (args: Args, state: GateState | null, store: StateStore): 
   return { project: base.project, gate: decodeGate(base.gate.mode, approved, args.words.join(' ')) };
 };
 
+/** The yes verb: writes the lease for one class and says what it releases. */
+const leaseLine = (args: Args, store: StateStore): string | null => {
+  const cls = args.words[0];
+
+  if (undefined === cls || 1 < args.words.length || !SHARED_CLASSES.includes(cls)) {
+    return fail();
+  }
+
+  store.grantLease(store.projectKey(args.project), cls);
+
+  return `One ${cls} call is released within ${LEASE_SECONDS} seconds, then the gate asks again.`;
+};
+
 /** Runs one command against the project's state. VIBE_HOME is read here, once, and nowhere else. */
 const main = (argv: string[]): number => {
   const args = parseArgs(argv);
@@ -220,6 +237,18 @@ const main = (argv: string[]): number => {
 
   if ('off' === args.command) {
     process.stdout.write(`${store.remove(args.project) ? 'Gate off.' : 'Gate was already off.'}\n`);
+
+    return 0;
+  }
+
+  if ('yes' === args.command) {
+    const line = leaseLine(args, store);
+
+    if (null === line) {
+      return 2;
+    }
+
+    process.stdout.write(`${line}\n`);
 
     return 0;
   }
