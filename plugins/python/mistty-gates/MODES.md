@@ -20,7 +20,7 @@ A shell call that reaches past the session's own worktree is refused whatever th
 | push | A push that forces, deletes or targets a protected branch |
 | amend | `git commit --amend` |
 | merge | `gh pr merge`, `glab mr merge` |
-| stash | Any `git stash` |
+| stash | Any `git stash` subcommand except `list` and `show` |
 | worktree | `git worktree remove`, `rm`, `prune`, `move` |
 | checkout | `git checkout` with `--` or a path, and `git restore` |
 | reset | `git reset --hard`, `git clean -f` |

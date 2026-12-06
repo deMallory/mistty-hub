@@ -100,6 +100,8 @@ _SHARED_PUSH_FLAGS = frozenset({"--delete", "-d", "--all", "--mirror", "--prune"
 _PROTECTED_BRANCHES = frozenset({"main", "master"})
 _PROTECTED_PREFIXES = ("release/",)
 _WORKTREE_SUBCOMMANDS = frozenset({"remove", "rm", "prune", "move"})
+# A subcommand that reads the stack shares nothing with another session.
+_STASH_READS = frozenset({"list", "show"})
 # Programs that run another one, so the class is the command after them.
 _COMMAND_WRAPPERS = frozenset({"command", "env", "exec", "nohup", "sudo", "time", "xargs"})
 _GIT_OPTIONS_WITH_VALUE = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
@@ -290,7 +292,7 @@ def _class_of(program: str, args: list[str]) -> str | None:
         case "commit":
             return "amend" if "--amend" in tail else None
         case "stash":
-            return "stash"
+            return None if tail and tail[0] in _STASH_READS else "stash"
         case "worktree":
             return "worktree" if tail and tail[0] in _WORKTREE_SUBCOMMANDS else None
         case "checkout":

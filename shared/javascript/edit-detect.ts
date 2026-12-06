@@ -56,6 +56,8 @@ const SHARED_PUSH_FLAGS = new Set([ '--delete', '-d', '--all', '--mirror', '--pr
 const PROTECTED_BRANCHES = new Set([ 'main', 'master' ]);
 const PROTECTED_PREFIXES = [ 'release/' ];
 const WORKTREE_SUBCOMMANDS = new Set([ 'remove', 'rm', 'prune', 'move' ]);
+// A subcommand that reads the stack shares nothing with another session.
+const STASH_READS = new Set([ 'list', 'show' ]);
 // Programs that run another one, so the class is the command after them.
 const COMMAND_WRAPPERS = new Set([ 'command', 'env', 'exec', 'nohup', 'sudo', 'time', 'xargs' ]);
 const GIT_OPTIONS_WITH_VALUE = new Set([ '-C', '-c', '--git-dir', '--work-tree', '--namespace' ]);
@@ -197,7 +199,7 @@ const classOf = (program: string, args: readonly string[]): string | null => {
   case 'commit':
     return tail.includes('--amend') ? 'amend' : null;
   case 'stash':
-    return 'stash';
+    return 0 < tail.length && STASH_READS.has(tail[0] as string) ? null : 'stash';
   case 'worktree':
     return 0 < tail.length && WORKTREE_SUBCOMMANDS.has(tail[0] as string) ? 'worktree' : null;
   case 'checkout':
