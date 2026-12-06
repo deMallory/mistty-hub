@@ -242,6 +242,16 @@ test('each shared class is refused with its wording', () => {
   }
 });
 
+test('a read of the stash does not ask', () => {
+  const { store } = memStore();
+
+  store.save(state('work', [ 'plan', 'tests' ]));
+  assert.equal(answerShell(store, 'git stash'), sharedText('stash'));
+  assert.equal(answerShell(store, 'git stash push -m wip'), sharedText('stash'));
+  assert.equal(answerShell(store, 'git stash list'), null);
+  assert.equal(answerShell(store, 'git stash show -p'), null);
+});
+
 test('a lease releases exactly one call and then asks again', () => {
   const { store } = memStore();
 

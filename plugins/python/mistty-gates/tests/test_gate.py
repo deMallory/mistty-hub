@@ -139,6 +139,35 @@ class Gate(unittest.TestCase):
                 reason = self.reply("file_system.bash", command=command)
                 self.assertIn(f"`mistty-gov yes {cls}`", reason or "")
 
+    def test_each_resource_tag_names_what_it_shares(self) -> None:
+        self.set_mode("work", "plan", "tests")
+        commands = {
+            "stash": ("git stash -u", "a change to the shared stash stack"),
+            "worktree": (
+                "git worktree remove ../wt",
+                "a change to a worktree another session may be running in",
+            ),
+            "checkout": (
+                "git checkout -- src/app.py",
+                "a checkout or restore over another session's files",
+            ),
+            "reset": ("git reset --hard origin/main", "a hard reset or a forced clean"),
+        }
+        for cls, (command, wording) in commands.items():
+            with self.subTest(cls=cls, command=command):
+                reason = self.reply("file_system.bash", command=command) or ""
+                self.assertIn(wording, reason)
+                self.assertIn(f"`mistty-gov yes {cls}`", reason)
+
+    def test_a_read_of_the_stash_does_not_ask(self) -> None:
+        self.set_mode("work", "plan", "tests")
+        for command in ("git stash", "git stash push -m wip"):
+            with self.subTest(command=command):
+                self.assertIn("yes stash", self.reply("file_system.bash", command=command) or "")
+        for command in ("git stash list", "git stash show -p"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.reply("file_system.bash", command=command))
+
     def test_a_lease_releases_one_call_and_then_asks_again(self) -> None:
         self.set_mode("work", "plan", "tests")
         self.assertIn("yes stash", self.reply("file_system.bash", command="git stash -u") or "")
