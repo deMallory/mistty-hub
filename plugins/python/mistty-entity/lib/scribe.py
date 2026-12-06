@@ -2,7 +2,9 @@
 
 The prompt renders the turn's spans with their ids and asks for one JSON array
 of facts and nothing else: ``t`` one of claim, test, risk, wait, ``s`` the span
-id the fact comes from and ``v`` ok or bad, with no value for a risk.
+id the fact comes from and ``v`` ok or bad, with no value for a risk. A risk
+that arrives with a value is accepted and the value dropped, because the
+grammar this shape comes from admits a value on every fact.
 
 The reply is bound by the strict parser, not by the endpoint. Anything that is
 not exactly that array is a grammar fallback: it scores as no facts and is
@@ -68,7 +70,13 @@ def _fact(item: object, span_count: int) -> Fact | None:
     if not 1 <= index <= span_count:
         return None
     if kind == NO_VALUE:
-        return Fact(kind, index) if set(item) == {"t", "s"} else None
+        # The cited grammar admits a value on every fact, so a risk may carry
+        # one: drop it rather than count the reply as a grammar fallback.
+        if set(item) not in ({"t", "s"}, {"t", "s", "v"}):
+            return None
+        if "v" in item and item["v"] not in VALUES:
+            return None
+        return Fact(kind, index)
     value = item.get("v")
     if set(item) != {"t", "s", "v"} or value not in VALUES:
         return None

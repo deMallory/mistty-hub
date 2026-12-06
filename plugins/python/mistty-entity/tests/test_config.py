@@ -98,7 +98,7 @@ class ConfigTest(unittest.TestCase):
         assert config is not None
         self.assertEqual(2.5, config.request_timeout_s)
 
-    def test_no_default_host_in_code_tests_or_docs(self) -> None:
+    def test_no_default_host_in_lib_and_hooks(self) -> None:
         self.assertTrue(SOURCES)
         for path in SOURCES:
             text = path.read_text(encoding="utf-8")

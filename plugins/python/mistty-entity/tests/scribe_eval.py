@@ -114,6 +114,7 @@ def measure(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "recall": _ratio(keyword_matched, labeled_total),
         },
         "after_compaction": None,
+        "keyword_recall_after_compaction_points": None,
         "verdict": "",
     }
     result["fallback_rate"] = _ratio(result["fallback_count"], len(rows))
@@ -133,6 +134,9 @@ def measure(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "keyword_recall": keyword_recall,
             "recall_delta_points": _points(scribe_recall, keyword_recall),
         }
+        result["keyword_recall_after_compaction_points"] = (
+            round(keyword_recall * 100, 2) if keyword_recall is not None else None
+        )
     result["verdict"] = verdict(result)
     return result
 

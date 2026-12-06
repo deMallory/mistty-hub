@@ -42,6 +42,7 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(1.0, result["scribe"]["precision"])
         self.assertEqual(1.0, result["scribe"]["recall"])
         self.assertEqual(100.0, result["recall_delta_points"])
+        self.assertIsNone(result["keyword_recall_after_compaction_points"])
         self.assertEqual("pass", result["verdict"])
 
     def test_one_wrong_value_is_a_kill(self) -> None:
@@ -118,6 +119,7 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(1.0, subset["scribe_recall"])
         self.assertEqual(0.0, subset["keyword_recall"])
         self.assertEqual(100.0, subset["recall_delta_points"])
+        self.assertEqual(0.0, result["keyword_recall_after_compaction_points"])
         self.assertEqual("pass", result["verdict"])
 
     def test_fallbacks_are_counted(self) -> None:

@@ -59,8 +59,13 @@ class ParseTest(unittest.TestCase):
         self.assertIsNone(parsed('[{"t": "risk", "s": 1, "why": "x"}]'))
         self.assertIsNone(parsed('[{"t": "test", "s": 1, "v": "ok", "q": 0.9}]'))
 
-    def test_risk_carries_no_value(self) -> None:
-        self.assertIsNone(parsed('[{"t": "risk", "s": 1, "v": "bad"}]'))
+    def test_a_risk_value_is_dropped(self) -> None:
+        self.assertEqual((scribe.Fact("risk", 1),), parsed('[{"t": "risk", "s": 1, "v": "ok"}]'))
+        self.assertEqual((scribe.Fact("risk", 1),), parsed('[{"t": "risk", "s": 1}]'))
+
+    def test_a_risk_value_outside_the_enum_is_a_fallback(self) -> None:
+        self.assertIsNone(parsed('[{"t": "risk", "s": 1, "v": "maybe"}]'))
+        self.assertIsNone(parsed('[{"t": "risk", "s": 1, "v": true}]'))
 
     def test_other_types_need_a_value(self) -> None:
         self.assertIsNone(parsed('[{"t": "test", "s": 1}]'))

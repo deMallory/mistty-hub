@@ -34,6 +34,10 @@ The `answer` fixture sends three spans and expects two facts back:
 
 The reply is `[{"t": "risk", "s": 2}, {"t": "test", "s": 3, "v": "bad"}]`. The record line holds those two facts, the model name, `parse_ok: true` and the elapsed milliseconds; the session state holds the last turn's facts and the fallback count.
 
+## The labeled fixture
+
+The kill line's 100 labeled lines are built from ten hand-authored templates, ten instances each: 110 labels in total, ten lines tagged `after_compaction`. The distinct situations are those ten templates, which is the shape the admin's KILL-WATCH row records next to the precision figure, so a floor read off ten situations is visible as one.
+
 ## Why it works this way
 
 The grammar binds in the parser, not in the endpoint: a reply that is not exactly the array is a grammar fallback that scores as no facts and is recorded as one, so a chatty model cannot make the seat look right. Facts cite span ids rather than quoting the turn, which keeps the log free of prompt text and lets the keyword baseline and the model be scored on the same ids. Any failure exits 0 with no output, because a broken entity must never block a turn. The eval is hand-run: `tests/scribe_eval.py` prints the precision, the keyword deltas and the verdict, and nothing in the unit tests needs an endpoint.
