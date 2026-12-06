@@ -175,7 +175,9 @@ def _dirty(snapshot: Snapshot, _config: WatcherConfig) -> tuple[Notice, ...]:
         f"watcher: turn ended with uncommitted work on {head.branch} "
         f"({head.changed} changed path{plural})"
     )
-    paths = ",".join(head.paths[:3])
+    # The whole sorted list keys the episode, so a dirty set that differs only
+    # past the third path raises again. `git_facts` bounds the list at MAX_PATHS.
+    paths = ",".join(head.paths)
     episode = f"{Condition.DIRTY_TURN}:{head.sha[:EPISODE_SHA]}:{head.changed}:{paths}"
     return (
         Notice(

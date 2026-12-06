@@ -64,6 +64,7 @@ class Peer:
     title: str
     mind: str
     updated_at: int
+    mtime_ns: int = 0
 
 
 @dataclass(frozen=True)
@@ -227,6 +228,7 @@ def read_peers(root: Path, cwd: str, exclude: str, limit: int = 5) -> tuple[Peer
                 title=summary.title,
                 mind=summary.mind,
                 updated_at=summary.updated_at,
+                mtime_ns=summary.mtime_ns,
             )
         )
         if len(peers) == limit:
@@ -257,13 +259,7 @@ def collect(
         mtimes.append(summary.mtime_ns)
     peers = read_peers(root, cwd, safe_token(session_id)) if with_peers else ()
     if peers:
-        mtimes.extend(
-            path.stat().st_mtime_ns
-            for path in (
-                root / peer.session_id / "listing-summary.json" for peer in peers
-            )
-            if path.exists()
-        )
+        mtimes.extend(peer.mtime_ns for peer in peers)
     return SessionFacts(
         summary=summary,
         waits=read_waits(rows),

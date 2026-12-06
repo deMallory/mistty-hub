@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import os
 import sys
 import tempfile
 import unittest
@@ -87,6 +88,24 @@ class DirtyTurnTest(unittest.TestCase):
         twice = Head(SHA, "b", 0, 2, 0, 2, ("a", "b"))
         again = notices.detect(snapshot(head=twice), CONFIG)
         self.assertEqual(len(notices.raise_once(state, again, NOW + 2, at_turn_end)), 1)
+
+    def test_a_dirty_set_that_differs_past_the_third_path_raises_again(self) -> None:
+        """The episode keys on the whole sorted list, not on its first three.
+
+        Four changed paths, the same count and the same sha: only the fourth
+        path differs, and it is a different turn's work.
+        """
+        state = notices.empty_state()
+        at_turn_end = notices.conditions_at("post_agent")
+        first = Head(SHA, "b", 0, 4, 0, 4, ("a.py", "b.py", "c.py", "d.py"))
+        second = Head(SHA, "b", 0, 4, 0, 4, ("a.py", "b.py", "c.py", "e.py"))
+        found = notices.detect(snapshot(head=first), CONFIG)
+        self.assertEqual(len(notices.raise_once(state, found, NOW, at_turn_end)), 1)
+        again = notices.detect(snapshot(head=second, now_ms=NOW + 1000), CONFIG)
+        raised = notices.raise_once(state, again, NOW + 1000, at_turn_end)
+        self.assertEqual(len(raised), 1)
+        self.assertNotEqual(found[0].episode, again[0].episode)
+        self.assertEqual(set(state["raised"]), {again[0].episode})
 
     def test_a_dirty_key_survives_a_point_that_never_looks_for_it(self) -> None:
         """post_agent, pre_agent, post_agent on one dirty tree: one notice."""
@@ -467,6 +486,25 @@ class StoreReadTest(unittest.TestCase):
         self.write_summary(root / "child-1", "child-1", parent="p1")
         peers = store.read_peers(root, "/repo", exclude="s1")
         self.assertEqual([peer.session_id for peer in peers], ["p1"])
+
+    def test_a_peer_folder_named_other_than_its_summary_id_stamps_the_card(self) -> None:
+        """The peer's stamp comes from the file read, not from its session id.
+
+        The folder is `folder-9` and the summary inside it names `s-elsewhere`,
+        so a lookup by id finds no file and the card's `facts as of` loses the
+        newest peer stamp.
+        """
+        root = self.root / "logs" / "session" / "unified"
+        self.write_summary(root / "s1", "s1")
+        self.write_summary(root / "folder-9", "s-elsewhere")
+        peer_file = root / "folder-9" / "listing-summary.json"
+        newest = max(path.stat().st_mtime_ns for path in root.rglob("*.json"))
+        newest += 1_000_000_000
+        os.utime(peer_file, ns=(newest, newest))
+        facts = store.collect(self.root, "s1", "/repo")
+        self.assertEqual([peer.session_id for peer in facts.peers], ["s-elsewhere"])
+        self.assertIn(newest, facts.mtimes)
+        self.assertEqual(max(facts.mtimes), newest)
 
     def test_one_sanitizer_names_all_three_paths(self) -> None:
         hostile = "../../etc/pa ss"
