@@ -10,10 +10,11 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { leafToolName, parentSessionId, type RawEvent } from '../_shared/vibe-hook.ts';
 import { MAX_RETRIES, STALE_SECONDS } from '../constants/limits.ts';
+import { causalClaim, claimed, claimsFix, MAX_TOKENS, mutationLine, seen } from './claims.ts';
+import { asksSince } from './journal.ts';
 import {
   ACTION_ANNOUNCEMENT,
   NEGATION,
@@ -26,16 +27,72 @@ import {
 import { defined } from '../utils/defined.ts';
 import { pySuffix } from '../utils/py-suffix.ts';
 
-/** What the turn did: changes since the last test run, and how that run went. */
+/**
+ * What the turn did: its changes and test runs, and what it claimed beside
+ * them. The field order is the file's key order, and the Python twin writes
+ * the same keys in the same order, so the two runtimes keep one contract.
+ */
 export interface TurnRecord {
   untested_edits: string[];
   ran_tests: boolean;
   last_test_failed: boolean;
   retries: number;
+  turn_started_at: number | null;
+  asks: number;
+  claimed_numbers: string[];
+  claimed_shas: string[];
+  seen_numbers: string[];
+  seen_shas: string[];
+  mutation: Record<string, string> | null;
+  mutation_asked: boolean;
+  read_bytes: number;
+  reads_truncated: number;
+  causal_claim: string | null;
+  causal_asked: boolean;
+  reviewer_pass: boolean;
 }
 
-/** The fresh record a new turn starts with. */
-export const freshRecord = (): TurnRecord => ({ untested_edits: [], ran_tests: false, last_test_failed: false, retries: 0 });
+/** The keys the record file carries, in the order it writes them. */
+export const RECORD_FIELDS: readonly (keyof TurnRecord)[] = [
+  'untested_edits',
+  'ran_tests',
+  'last_test_failed',
+  'retries',
+  'turn_started_at',
+  'asks',
+  'claimed_numbers',
+  'claimed_shas',
+  'seen_numbers',
+  'seen_shas',
+  'mutation',
+  'mutation_asked',
+  'read_bytes',
+  'reads_truncated',
+  'causal_claim',
+  'causal_asked',
+  'reviewer_pass',
+];
+
+/** The fresh record a new turn starts with, holding the clock it started at. */
+export const freshRecord = (turnStartedAt: number | null = null): TurnRecord => ({
+  untested_edits: [],
+  ran_tests: false,
+  last_test_failed: false,
+  retries: 0,
+  turn_started_at: turnStartedAt,
+  asks: 0,
+  claimed_numbers: [],
+  claimed_shas: [],
+  seen_numbers: [],
+  seen_shas: [],
+  mutation: null,
+  mutation_asked: false,
+  read_bytes: 0,
+  reads_truncated: 0,
+  causal_claim: null,
+  causal_asked: false,
+  reviewer_pass: false,
+});
 
 /**
  * The event's fields, read once at the boundary; nothing downstream touches
@@ -157,7 +214,61 @@ export const recordTool = (
     noteEdit(record, toolInput.file_path || toolInput.path);
   } else if ('bash' === tool || 'start' === tool) {
     noteTestRun(record, toolInput.command, output);
+  } else if ('read_file' === tool) {
+    noteRead(record, output);
+  } else if ('task' === tool) {
+    noteReviewer(record, toolInput);
   }
+
+  noteSeen(record, [ toolInput, output ]);
+};
+
+/**
+ * The two read fields: the bytes of content, and how many results were cut
+ * short. The read result carries no byte total, only `was_truncated`,
+ * `num_lines` and `total_lines`, so the bytes counted are the content's own: a
+ * result without content counts zero.
+ */
+export const noteRead = (record: TurnRecord, output: Record<string, unknown> | null): void => {
+  if (null === output) {
+    return;
+  }
+
+  if ('string' === typeof output.content) {
+    record.read_bytes += Buffer.byteLength(output.content, 'utf8');
+  }
+
+  if (true === output.was_truncated) {
+    record.reads_truncated += 1;
+  }
+};
+
+/** A `task` call that ran the reviewer subagent answers a flagged causal claim. */
+export const noteReviewer = (record: TurnRecord, toolInput: Record<string, unknown>): void => {
+  if ('reviewer' === toolInput.agent) {
+    record.reviewer_pass = true;
+  }
+};
+
+/** The numbers and shas this call carried, kept in the order they first appear. */
+export const noteSeen = (record: TurnRecord, parts: (Record<string, unknown> | null)[]): void => {
+  const texts = parts.filter((part): part is Record<string, unknown> => null !== part).map(part => JSON.stringify(part));
+  const [ newNumbers, newShas ] = seen(texts);
+
+  for (const token of newNumbers) {
+    if (!record.seen_numbers.includes(token)) {
+      record.seen_numbers.push(token);
+    }
+  }
+
+  for (const token of newShas) {
+    if (!record.seen_shas.includes(token)) {
+      record.seen_shas.push(token);
+    }
+  }
+
+  record.seen_numbers = record.seen_numbers.slice(0, MAX_TOKENS);
+  record.seen_shas = record.seen_shas.slice(0, MAX_TOKENS);
 };
 
 /** Adds the edited path to the untested list when it needs tests. */
@@ -188,7 +299,35 @@ export const exitCodeFailed = (output: Record<string, unknown> | null): boolean 
   return ('number' === typeof code && 0 !== code) || true === code;
 };
 
-/** Why the turn may not end yet, or null when it may. */
+const MUTATION_REASON =
+  'A fix claim needs its mutation record: break the fix, see the cited tests fail, revert, ' +
+  'see them pass, and show the diff is back. Write one `mutation: broke=<cmd> red=<what you ' +
+  'saw> revert=<sha> green=<what you saw> diff=<clean>` line, or say why the check cannot run.';
+
+const CAUSAL_REASON = (sentence: string): string =>
+  `You flagged this causal claim: ${sentence}. Have the reviewer subagent check it ` +
+  '(`task`, agent `reviewer`), then report its verdict, or drop the cause.';
+
+const TOKEN_REASON = (token: string): string =>
+  `You cited ${token}, and no tool input or output in this turn shows it. ` +
+  'Cite the output it came from, or drop it.';
+
+/** One send-back names a few tokens, not every number the answer carried. */
+const MAX_NAMED_TOKENS = 5;
+
+/** The numbers and shas the answer cited that no tool input or output carried. */
+export const missingTokens = (record: TurnRecord, finalText: string): string[] => {
+  const [ citedNumbers, citedShas ] = claimed(finalText);
+  const shown = new Set([ ...record.seen_numbers, ...record.seen_shas ]);
+
+  return [ ...citedNumbers, ...citedShas ].filter(token => !shown.has(token)).slice(0, MAX_NAMED_TOKENS);
+};
+
+/**
+ * Why the turn may not end yet, or null when it may. Asking spends the
+ * question: the mutation and causal reasons flip their own asked flag on the
+ * record, so a second send-back in the same turn asks what it has not asked.
+ */
 export const refusal = (record: TurnRecord, finalText: string): string | null => {
   const reasons: string[] = [];
 
@@ -213,6 +352,22 @@ export const refusal = (record: TurnRecord, finalText: string): string | null =>
     }
   }
 
+  if (claimsFix(finalText) && null === record.mutation && !record.mutation_asked) {
+    reasons.push(MUTATION_REASON);
+    record.mutation_asked = true;
+  }
+
+  for (const token of missingTokens(record, finalText)) {
+    reasons.push(TOKEN_REASON(token));
+  }
+
+  const sentence = causalClaim(finalText);
+
+  if (null !== sentence && !record.reviewer_pass && !record.causal_asked) {
+    reasons.push(CAUSAL_REASON(sentence));
+    record.causal_asked = true;
+  }
+
   if (0 < record.untested_edits.length) {
     const files = [ ...record.untested_edits ].sort().join(', ');
 
@@ -231,16 +386,8 @@ export const sentBack = (record: TurnRecord): void => {
   record.untested_edits = [];
 };
 
-/** Expands a leading tilde like Path.expanduser. */
-const expanduser = (path: string): string =>
-  path.startsWith('~') ? join(homedir(), path.slice(1)) : path;
-
-/** The state folder for a VIBE_HOME value. Pure: the caller reads the environment. */
-export const recordHome = (vibeHome: string | undefined): string => {
-  const base = vibeHome ? expanduser(vibeHome) : join(homedir(), '.vibe');
-
-  return join(base, 'mistty-hub', 'checks');
-};
+/** The state folder under one resolved Vibe home. */
+export const recordHome = (home: string): string => join(home, 'mistty-hub', 'checks');
 
 /** The record file for a session id: disallowed characters become underscores. */
 export const recordPath = (home: string, sessionId: string): string =>
@@ -261,18 +408,110 @@ const pyJsonString = (value: string): string =>
     return `\\u${hex}`;
   });
 
-/** Serializes the record exactly as the Python twin's json.dumps(asdict(record)) does. */
-export const dumpRecord = (record: TurnRecord): string =>
-  `{"untested_edits": [${record.untested_edits.map(pyJsonString).join(', ')}], ` +
-  `"ran_tests": ${record.ran_tests}, "last_test_failed": ${record.last_test_failed}, "retries": ${record.retries}}`;
+/** One JSON value in the record file's exact on-disk form: Python's separators, non-ASCII escaped. */
+const pyJson = (value: unknown): string => {
+  if (null === value || undefined === value) {
+    return 'null';
+  }
 
-const RECORD_FIELDS: readonly (keyof TurnRecord)[] = [ 'untested_edits', 'ran_tests', 'last_test_failed', 'retries' ];
+  if ('boolean' === typeof value) {
+    return value ? 'true' : 'false';
+  }
+
+  if ('number' === typeof value) {
+    return String(value);
+  }
+
+  if ('string' === typeof value) {
+    return pyJsonString(value);
+  }
+
+  if (Array.isArray(value)) {
+    return `[${value.map(item => pyJson(item)).join(', ')}]`;
+  }
+
+  const entries = Object.entries(value as Record<string, unknown>);
+
+  return `{${entries.map(([ key, item ]) => `${pyJsonString(key)}: ${pyJson(item)}`).join(', ')}}`;
+};
+
+/** Serializes the record exactly as the Python twin's json.dumps(asdict(record)) does. */
+export const dumpRecord = (record: TurnRecord): string => {
+  const ordered: Record<string, unknown> = {};
+
+  for (const key of RECORD_FIELDS) {
+    ordered[key] = record[key];
+  }
+
+  return pyJson(ordered);
+};
 
 /**
  * The saved record, taking over any key the file holds as it stands. A value
  * of the wrong type throws, like the Python twin crashing on it later: the
  * envelope then exits 0 with no output, so a damaged record never blocks.
  */
+/** The saved string list, or the fresh default when the file has no such key. */
+const stringList = (saved: Record<string, unknown>, key: string, fallback: string[]): string[] => {
+  if (!(key in saved)) {
+    return fallback;
+  }
+  const value = saved[key];
+
+  if (!Array.isArray(value) || value.some(item => 'string' !== typeof item)) {
+    throw new TypeError(`record field ${key} is not a string list`);
+  }
+
+  return value;
+};
+
+/** The saved boolean, or the fresh default. */
+const flagField = (saved: Record<string, unknown>, key: string, fallback: boolean): boolean => {
+  if (!(key in saved)) {
+    return fallback;
+  }
+  const value = saved[key];
+
+  if ('boolean' !== typeof value) {
+    throw new TypeError(`record field ${key} is not a boolean`);
+  }
+
+  return value;
+};
+
+/** The saved count, or the fresh default. */
+const numberField = (saved: Record<string, unknown>, key: string, fallback: number): number => {
+  if (!(key in saved)) {
+    return fallback;
+  }
+  const value = saved[key];
+
+  if ('number' !== typeof value) {
+    throw new TypeError(`record field ${key} is not a number`);
+  }
+
+  return value;
+};
+
+/** The saved optional value, or the fresh default when the key is absent or null. */
+const optionalField = <T>(saved: Record<string, unknown>, key: string, fallback: T | null, accepts: (value: unknown) => value is T): T | null => {
+  if (!(key in saved) || null === saved[key]) {
+    return fallback;
+  }
+  const value = saved[key];
+
+  if (!accepts(value)) {
+    throw new TypeError(`record field ${key} holds the wrong type`);
+  }
+
+  return value;
+};
+
+const isNumber = (value: unknown): value is number => 'number' === typeof value;
+const isText = (value: unknown): value is string => 'string' === typeof value;
+const isTextRecord = (value: unknown): value is Record<string, string> =>
+  isRecord(value) && Object.values(value).every(item => 'string' === typeof item);
+
 export const loadRecord = (text: string | null): TurnRecord => {
   const record = freshRecord();
 
@@ -292,29 +531,23 @@ export const loadRecord = (text: string | null): TurnRecord => {
     return record;
   }
 
-  for (const key of RECORD_FIELDS) {
-    if (!(key in saved)) {
-      continue;
-    }
-    const value = saved[key];
-
-    if ('untested_edits' === key) {
-      if (!Array.isArray(value) || value.some(item => 'string' !== typeof item)) {
-        throw new TypeError(`record field ${key} is not a string list`);
-      }
-      record.untested_edits = value;
-    } else if ('ran_tests' === key || 'last_test_failed' === key) {
-      if ('boolean' !== typeof value) {
-        throw new TypeError(`record field ${key} is not a boolean`);
-      }
-      record[key] = value;
-    } else {
-      if ('number' !== typeof value) {
-        throw new TypeError(`record field ${key} is not a number`);
-      }
-      record.retries = value;
-    }
-  }
+  record.untested_edits = stringList(saved, 'untested_edits', record.untested_edits);
+  record.ran_tests = flagField(saved, 'ran_tests', record.ran_tests);
+  record.last_test_failed = flagField(saved, 'last_test_failed', record.last_test_failed);
+  record.retries = numberField(saved, 'retries', record.retries);
+  record.turn_started_at = optionalField(saved, 'turn_started_at', record.turn_started_at, isNumber);
+  record.asks = numberField(saved, 'asks', record.asks);
+  record.claimed_numbers = stringList(saved, 'claimed_numbers', record.claimed_numbers);
+  record.claimed_shas = stringList(saved, 'claimed_shas', record.claimed_shas);
+  record.seen_numbers = stringList(saved, 'seen_numbers', record.seen_numbers);
+  record.seen_shas = stringList(saved, 'seen_shas', record.seen_shas);
+  record.mutation = optionalField(saved, 'mutation', record.mutation, isTextRecord);
+  record.mutation_asked = flagField(saved, 'mutation_asked', record.mutation_asked);
+  record.read_bytes = numberField(saved, 'read_bytes', record.read_bytes);
+  record.reads_truncated = numberField(saved, 'reads_truncated', record.reads_truncated);
+  record.causal_claim = optionalField(saved, 'causal_claim', record.causal_claim, isText);
+  record.causal_asked = flagField(saved, 'causal_asked', record.causal_asked);
+  record.reviewer_pass = flagField(saved, 'reviewer_pass', record.reviewer_pass);
 
   return record;
 };
@@ -435,32 +668,48 @@ export const noteToolCall = (event: TurnEvent, store: RecordStore, path: string)
   store.save(path, record);
 };
 
+/** What one final answer claims: the numbers, the shas, the fix and the cause. */
+export const noteAnswer = (record: TurnRecord, finalText: string): void => {
+  [ record.claimed_numbers, record.claimed_shas ] = claimed(finalText);
+  record.mutation = mutationLine(finalText);
+  record.causal_claim = causalClaim(finalText);
+};
+
 /** post_agent: the send-back decision for a main session's final answer. */
-export const considerSendBack = (event: TurnEvent, store: RecordStore, path: string): TurnReply | null => {
+export const considerSendBack = (event: TurnEvent, store: RecordStore, path: string, vibeHome: string): TurnReply | null => {
   // A child's retry replaces the report its parent receives.
   if (event.hasParent) {
     return null;
   }
   const record = store.load(path);
 
-  if (record.retries >= MAX_RETRIES) {
-    return null;
-  }
-  const reason = refusal(record, event.responseText);
+  noteAnswer(record, event.responseText);
+  record.asks = asksSince(vibeHome, event.sessionId ?? '', record.turn_started_at);
+  if (record.retries < MAX_RETRIES) {
+    const reason = refusal(record, event.responseText);
 
-  if (null === reason) {
-    return null;
+    if (null !== reason) {
+      sentBack(record);
+      store.save(path, record);
+
+      return { decision: 'deny', reason };
+    }
   }
-  sentBack(record);
   store.save(path, record);
 
-  return { decision: 'deny', reason };
+  return null;
 };
 
+/** The pulse a turn event needs from outside the record: where the journal is, and the clock. */
+export interface TurnContext {
+  readonly vibeHome: string;
+  readonly now: number;
+}
+
 /** Answers one turn event: resets, records or judges, and returns the reply when there is one. */
-export const answerTurnEvent = (event: TurnEvent, store: RecordStore, path: string): TurnReply | null => {
+export const answerTurnEvent = (event: TurnEvent, store: RecordStore, path: string, context: TurnContext): TurnReply | null => {
   if ('pre_agent' === event.name) {
-    store.save(path, freshRecord());
+    store.save(path, freshRecord(context.now));
 
     return null;
   }
@@ -472,11 +721,17 @@ export const answerTurnEvent = (event: TurnEvent, store: RecordStore, path: stri
   }
 
   if ('post_agent' === event.name) {
-    return considerSendBack(event, store, path);
+    return considerSendBack(event, store, path, context.vibeHome);
   }
 
   return null;
 };
+
+/**
+ * The clock a turn starts on. MISTTY_CHECKS_NOW_MS pins it, so a replay
+ * fixture asserts the timestamp exactly.
+ */
+export const nowMs = (pinned: string | undefined): number => (/^\d+$/.test(pinned ?? '') ? Number(pinned) : Date.now());
 
 /** Whether a state file exists, used by the fixture runners. */
 export const recordExists = (path: string): boolean => existsSync(path);

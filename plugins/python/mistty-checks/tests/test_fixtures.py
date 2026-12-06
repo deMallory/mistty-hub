@@ -1,10 +1,13 @@
 """Run every shared checks fixture through the real hooks, one subprocess each.
 
 Fixtures live in plugins/fixtures/mistty-checks/ so the TypeScript twin runs
-the same inputs. turn/*.json holds {seed?, steps, after?}: each step is a raw
-stdin text or an event, and expects {exit_code, reply, record}, where record
-is the exact text of the session's record file after the step (null when no
-file may exist). edit/*.json holds {files, steps, after?}: files are written
+the same inputs. turn/*.json holds {seed?, store?, steps, after?}: each step is
+a raw stdin text or an event, and expects {exit_code, reply, record}, where
+record is the exact text of the session's record file after the step (null
+when no file may exist). store holds files written under the temp home before
+the first step (a session journal, say), keyed by path from the home; a step's
+now pins the clock the turn starts on, so a record holding a timestamp is
+asserted exactly. edit/*.json holds {files, steps, after?}: files are written
 into the temp repo (the /repo placeholder stands for it) and each step's
 event and reply carry the same placeholder. The PATH given to the hooks holds
 only a python3 symlink to this interpreter, so the compile check is
@@ -70,13 +73,17 @@ class Temp(unittest.TestCase):
         else:
             os.environ["VIBE_HOME"] = self._env
 
-    def run_hook(self, hook: Path, text: str) -> subprocess.CompletedProcess:
+    def run_hook(
+        self, hook: Path, text: str, now: int | None = None
+    ) -> subprocess.CompletedProcess:
         env = {
             **os.environ,
             "VIBE_HOME": str(self.home),
             "PATH": str(self.bin),
             "PYTHONPATH": str(SHARED),
         }
+        if now is not None:
+            env["MISTTY_CHECKS_NOW_MS"] = str(now)
         return subprocess.run(
             [sys.executable, str(hook)],
             input=text,
@@ -98,6 +105,11 @@ class TurnFixtures(Temp):
             if "mtime" in spec:
                 os.utime(target, (spec["mtime"], spec["mtime"]))
 
+        for name, content in fixture.get("store", {}).items():
+            target = self.home / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+
         for step in fixture["steps"]:
             expect = step["expect"]
             if "raw" in step:
@@ -105,7 +117,7 @@ class TurnFixtures(Temp):
             else:
                 event = step["event"]
                 text = json.dumps(event)
-            done = self.run_hook(TURN_HOOK, text)
+            done = self.run_hook(TURN_HOOK, text, step.get("now"))
             self.assertEqual(expect["exit_code"], done.returncode, f"{path.name}: {done.stderr}")
             reply = json.loads(done.stdout) if done.stdout.strip() else None
             self.assertEqual(expect["reply"], reply, path.name)

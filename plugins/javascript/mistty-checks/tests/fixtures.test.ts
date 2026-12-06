@@ -25,12 +25,14 @@ import { recordHome, recordPath } from '../lib/checks.ts';
 interface Step {
   raw?: string;
   event?: Record<string, unknown>;
+  now?: number;
   expect: { exit_code: number; reply: unknown; record?: string | null };
 }
 
-/** A turn fixture: optional seeded record files, steps, and end-state checks. */
+/** A turn fixture: optional seeded record files and store files, steps, and end-state checks. */
 interface TurnFixture {
   seed?: Record<string, { text: string; mtime?: number }>;
+  store?: Record<string, string>;
   steps: Step[];
   after?: { absent?: string[]; present?: string[] };
 }
@@ -107,12 +109,14 @@ class Scratch {
     symlinkSync(findPython3(), join(this.bin, 'python3'));
   }
 
-  run(entry: string, text: string): { status: number | null; stdout: string; stderr: string } {
-    const done = spawnSync(process.execPath, [ entry ], {
-      input: text,
-      encoding: 'utf8',
-      env: { ...process.env, VIBE_HOME: this.home, PATH: this.bin },
-    });
+  run(entry: string, text: string, now?: number): { status: number | null; stdout: string; stderr: string } {
+    const env: Record<string, string> = { ...process.env, VIBE_HOME: this.home, PATH: this.bin };
+
+    if (undefined !== now) {
+      env.MISTTY_CHECKS_NOW_MS = String(now);
+    }
+
+    const done = spawnSync(process.execPath, [ entry ], { input: text, encoding: 'utf8', env });
 
     return { status: done.status, stdout: done.stdout, stderr: done.stderr };
   }
@@ -142,10 +146,17 @@ const runTurnFixture = (name: string): void => {
       }
     }
 
+    for (const [ file, content ] of Object.entries(fixture.store ?? {})) {
+      const target = join(scratch.home, file);
+
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, content, 'utf8');
+    }
+
     for (const step of fixture.steps) {
       const expect = step.expect;
       const text = undefined !== step.raw ? step.raw : JSON.stringify(step.event);
-      const done = scratch.run(TURN_ENTRY, text);
+      const done = scratch.run(TURN_ENTRY, text, step.now);
 
       assert.equal(expect.exit_code, done.status, `${name}: stderr: ${done.stderr}`);
 

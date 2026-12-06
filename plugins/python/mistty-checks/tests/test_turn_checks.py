@@ -19,8 +19,8 @@ sys.path.insert(0, str(HOOK.parent))
 import turn_checks as tc  # noqa: E402
 
 
-def bash(record: tc.Record, command: str, returncode: int = 0) -> None:
-    tc.record_tool(record, "bash", {"command": command}, {"returncode": returncode})
+def bash(record: tc.Record, command: str, returncode: int = 0, stdout: str = "") -> None:
+    tc.record_tool(record, "bash", {"command": command}, {"returncode": returncode, "stdout": stdout})
 
 
 class Patterns(unittest.TestCase):
@@ -147,7 +147,7 @@ class Record(unittest.TestCase):
 
     def test_an_outcome_report_after_a_test_run_is_accepted(self) -> None:
         record = tc.Record()
-        bash(record, "uv run pytest tests/core")
+        bash(record, "uv run pytest tests/core", stdout="42/42 passed")
         self.assertIsNone(tc.refusal(record, "Tests passed: 42/42."))
 
     def test_edits_after_the_last_test_run_are_refused_once(self) -> None:
@@ -170,6 +170,63 @@ class Record(unittest.TestCase):
 
         self.assertEqual(record.untested_edits, [])
         self.assertIsNone(tc.refusal(record, "Done."))
+
+    def test_a_fix_claim_without_a_mutation_record_is_refused_once(self) -> None:
+        record = tc.Record()
+        reason = tc.refusal(record, "The fix is verified by the new test.")
+
+        self.assertIn("mutation record", reason or "")
+        self.assertTrue(record.mutation_asked)
+        self.assertIsNone(tc.refusal(record, "The fix is verified by the new test."))
+
+    def test_a_fix_claim_with_a_complete_mutation_record_is_accepted(self) -> None:
+        record = tc.Record()
+        record.mutation = tc.claims.mutation_line(
+            "mutation: broke=pytest -k cache red=2 failed revert=512cdde "
+            "green=42/42 passed diff=clean"
+        )
+
+        self.assertIsNone(tc.refusal(record, "The fix is verified by the new test."))
+
+    def test_a_cited_sha_no_output_carried_is_refused_until_the_output_shows_it(self) -> None:
+        record = tc.Record()
+        reason = tc.refusal(record, "Landed in 512cdde.")
+
+        self.assertIn("You cited 512cdde", reason or "")
+        tc.record_tool(record, "bash", {"command": "git log --oneline -1"}, {"stdout": "512cdde G3"})
+        self.assertIsNone(tc.refusal(record, "Landed in 512cdde."))
+
+    def test_a_causal_claim_is_refused_until_the_reviewer_pass_ran(self) -> None:
+        record = tc.Record()
+        text = "The suite failed because the parser dropped trailing newlines."
+        reason = tc.refusal(record, text)
+
+        self.assertIn("Have the reviewer subagent check it", reason or "")
+        self.assertIn(text, reason or "")
+        self.assertTrue(record.causal_asked)
+        self.assertIsNone(tc.refusal(record, text))
+
+        reviewed = tc.Record()
+        tc.record_tool(reviewed, "task", {"agent": "reviewer"}, None)
+        self.assertTrue(reviewed.reviewer_pass)
+        self.assertIsNone(tc.refusal(reviewed, text))
+
+    def test_a_read_result_counts_its_bytes_and_its_truncation(self) -> None:
+        record = tc.Record()
+        tc.record_tool(record, "read_file", {"path": "src/a.py"}, {"content": "abc", "was_truncated": True})
+        tc.record_tool(record, "read_file", {"path": "src/b.py"}, {"content": "de", "was_truncated": False})
+        tc.record_tool(record, "read_file", {"path": "src/c.py"}, None)
+
+        self.assertEqual((record.read_bytes, record.reads_truncated), (5, 1))
+
+    def test_one_deny_carries_every_reason_that_applies(self) -> None:
+        record = tc.Record()
+        tc.record_tool(record, "edit", {"file_path": "src/lib.rs"}, None)
+        reason = tc.refusal(record, "Tests pass. Landed in 512cdde.")
+
+        self.assertIn("no test command ran in this turn", reason or "")
+        self.assertIn("You cited 512cdde", reason or "")
+        self.assertIn("src/lib.rs", reason or "")
 
 
 class Hook(unittest.TestCase):
@@ -209,6 +266,30 @@ class Hook(unittest.TestCase):
         reply = json.loads(self.post_agent("Done. Tests pass."))
         self.assertEqual(reply["decision"], "deny")
         self.assertIn("no test command ran", reply["reason"])
+
+    def test_the_clock_a_turn_starts_on_can_be_pinned(self) -> None:
+        os.environ["MISTTY_CHECKS_NOW_MS"] = "1796000000000"
+        self.addCleanup(os.environ.pop, "MISTTY_CHECKS_NOW_MS", None)
+        self.assertEqual(tc.now_ms(), 1796000000000)
+
+    def test_the_ask_count_is_read_from_the_session_journal(self) -> None:
+        os.environ["MISTTY_CHECKS_NOW_MS"] = "0"
+        self.addCleanup(os.environ.pop, "MISTTY_CHECKS_NOW_MS", None)
+        folder = Path(self.home.name) / "logs" / "session" / "unified" / "s1" / "journal"
+        folder.mkdir(parents=True)
+        lines = [
+            json.dumps({
+                "type": "callback_registered",
+                "payload": {"kind": "approval", "routing": {"createdAt": created}},
+            })
+            for created in (1000, 2000, 3000)
+        ]
+        (folder / "0000000000000001.jsonl").write_text("\n".join(lines) + "\n")
+
+        self.run_hook({"hook_event_name": "pre_agent"})
+        self.assertEqual(self.post_agent("Done."), "")
+        record = json.loads((Path(self.home.name) / "mistty-hub" / "checks" / "s1.json").read_text())
+        self.assertEqual(record["asks"], 3)
 
     def test_a_child_turn_is_never_sent_back(self) -> None:
         self.assertEqual(self.post_agent("Done. Tests pass.", parent_session_id="p1"), "")
