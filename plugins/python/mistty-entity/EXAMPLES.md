@@ -20,7 +20,7 @@ For the hosted default, drop `name` and name the key variable instead:
 }
 ```
 
-Start Vibe from a shell that exports `MISTRAL_API_KEY`: hooks inherit Vibe's environment, and the key is read from it at call time, never stored. The shipped default name is `mistral-small-4`, which is UNTESTED against the deployed catalogue; a `GET {url}/models` on the endpoint settles the exact id, and `name` overrides it either way.
+Start Vibe from a shell that exports `MISTRAL_API_KEY`: hooks inherit Vibe's environment, and the key is read from it at call time, never stored. The shipped default name is `mistral-small-latest`, the alias for Mistral's newest Small model; `name` overrides it.
 
 ## A turn, from the fixture
 

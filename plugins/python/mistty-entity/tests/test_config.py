@@ -66,7 +66,7 @@ class ConfigTest(unittest.TestCase):
         self.write({"url": SOME_URL})
         config = entity_config.load_config(self.store)
         assert config is not None
-        self.assertEqual("mistral-small-4", config.name)
+        self.assertEqual("mistral-small-latest", config.name)
         self.assertNotIn("/", config.name)
 
     def test_empty_key_variable_means_no_header(self) -> None:

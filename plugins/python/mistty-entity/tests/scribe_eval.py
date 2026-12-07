@@ -5,7 +5,7 @@ discovery. Run it from the hub worktree root with an endpoint configured:
 
     python3 plugins/python/mistty-entity/tests/scribe_eval.py \
         --lines plugins/fixtures/mistty-entity/labeled-lines.json \
-        --url <endpoint> --name mistral-small-4
+        --url <endpoint> --name mistral-small-latest
 
 It prints one JSON object: micro-precision and recall for the Scribe and for
 the keyword baseline, the point deltas, the fallback rate, the same numbers on
