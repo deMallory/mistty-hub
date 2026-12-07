@@ -23,10 +23,9 @@ from typing import Any
 ENV_URL = "MISTTY_ENTITY_URL"
 
 # The model name sent when the table sets no name: MISTTY_ENTITY_URL alone
-# turns the plugin on. A name, never a host. UNTESTED: no catalogue in either
-# tree carries a Mistral Small 4 id, so a GET {url}/models against the deployed
-# endpoint is what settles this string.
-DEFAULT_NAME = "mistral-small-4"
+# turns the plugin on. A name, never a host. The alias follows Mistral's newest
+# Small model; on 2026-12-07 GET /v1/models resolved it to mistral-small-2603.
+DEFAULT_NAME = "mistral-small-latest"
 
 DEFAULTS: dict[str, Any] = {"request_timeout_s": 30.0}
 
