@@ -72,6 +72,8 @@ Every claim about state cites the check that proved it, run in the same turn: th
 
 This holds for reports to the user, messages to peers, and corrections to workers. Typical unchecked claims that turn out false: an import break called harmless that is a syntax error, a deleted line reported as added, a PR reported open after its creation was cancelled.
 
+When gh or the GitHub API is unreachable (curl 000, ENOTFOUND, DNS outage), verify from git instead: `git fetch origin && git log origin/main --grep=<subject>` plus the squash commit on main, then report "verified via git log; gh unreachable". Never report a PR state you could not check, and never pass an unverifiable claim downstream as settled. A landing request for an already-merged PR is a no-op: check `git log origin/main` first, reply "already landed at <sha>", take no action. (insights 2026-12-10, K6: the 2026-12-08 DNS outage)
+
 ## 8. Steering mechanics
 
 Steers queue behind a worker's active turn; they cannot interrupt it. A turn in flight can finish against a just-sent order, even commit or push before the order lands. Supersede on its end; never assume the queued order was seen. Steer idle workers back to their commit.
@@ -87,6 +89,10 @@ A worker takes orders from exactly one session. Settle which one before the firs
 | One correction in flight. The next one waits until the worker has acted on it and the steerer has read the diff. | A worker handed two corrections blends them: it takes part of one and part of the other and drops the rest. |
 | No correction while the worker waits on an approval. | The message lands after the act it was meant to stop: a "do not commit" arrives after the commit. |
 | A code fix goes out as a full replacement block or a restore-then-edit recipe, quoting the current file state. Never by line number. | A worker that patches by line number edits the wrong line once the file has moved. |
+
+### Standing orders are never re-typed
+
+A dispatch never re-states a standing order or a grant inline. It names the file and section that carries it ("per COMMON.txt rules 1-6", "per handover.md Grants"), and the worker reads it from disk. If an order or grant is not yet in a file, the steerer writes it into the run's COMMON.txt or handover.md first (with a date), then dispatches by reference. Re-typed orders drift and need supersedes lines; file orders do not. handover.md is the only record of grants: at session start, before the first dispatch, read its Grants section; a grant that lives only in a chat or steer line dies with that message's context. (insights 2026-12-10, K5)
 
 ## 9. Landing procedure
 
@@ -107,6 +113,7 @@ A worker takes orders from exactly one session. Settle which one before the firs
 | (d) Watcher or docs commits riding worker PRs | Benign, let them ride. |
 | (e) Conflicting sibling PRs on the same files | Land one, rebase the other. |
 | (f) A worker that acknowledges a rule then breaks it | The correction restates the acknowledged rule and asks for an accounting line in its next report. |
+| (g) Worker silent past two poll intervals, or spinner live with no output for over 10 minutes | Steer once: "continue the brief from its file, or end on <TAG>-STOP-BLOCKED: <reason>". If still silent after one more interval, interrupt the turn and re-dispatch the step from its brief file to a fresh worker. Never nudge the same silent worker a third time. (insights 2026-12-10, K3) |
 
 ## 11. State keeping
 
