@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "mistty-headless",
+  "version": "0.1.0",
+  "description": "Pins worker terms: headless and lite workers always mean sessions in a headless mistty workers host, never subagents.",
+  "author": {
+    "name": "deMallory"
+  },
+  "extensions": {
+    "ai.mistral.vibe": {
+      "schemaVersion": 1,
+      "displayName": "MISTTy Headless",
+      "toolNamespace": "mistty_headless"
+    }
+  }
+}
