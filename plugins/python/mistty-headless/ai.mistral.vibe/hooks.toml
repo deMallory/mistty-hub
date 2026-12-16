@@ -1,0 +1,11 @@
+# Once per user message, in every agent: match "*" includes subagents, so a child
+# that is handed a worker task also sees the rule. When the prompt mentions a
+# worker term, the hook adds the disambiguation rule as additional_context,
+# visible to the model only. It never blocks a turn.
+[[hooks]]
+name = "headless-worker-terms"
+type = "pre_agent"
+match = "*"
+timeout = 10
+description = "On worker-term prompts, pins workers to headless host sessions, not subagents"
+command = "python3 \"${PLUGIN_ROOT}/hooks/worker_terms.py\""
