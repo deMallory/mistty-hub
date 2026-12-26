@@ -30,6 +30,16 @@ proof and Linear reference.
   from these baselines. Note: the plan lives in `plugins/memory/PLAN.md` because `docs/` is
   gitignored.
 
+## 2026-12-26 (Stage 1 checker fixes)
+
+- Independent checker (`cr_child_b85449b7355649c5201e2ad5`, shared sandbox, no edits) found
+  docs drift and one Python eval crash on non-string candidate verdict/action values.
+- Fixed all findings on `feat/memory-stage1` (`feba32e`): page flow/auto-write/session_start/layout
+  updates, PORT sent-list row, JS twin README, Python README skill wording, both capture
+  docstrings, and Python eval guards unhashable verdict/action (JS already used String()).
+- Added Python and JS tests for non-string verdict/action eval; verification after fixes:
+  build.py clean, Python memory 130 OK, Node plugin suites 572 OK, tsc clean, ESLint 0 errors.
+
 ## 2026-12-26
 
 - Read Linear Agentic memory project via Linear MCP. Project marked Completed but MTY-1011 in progress,
