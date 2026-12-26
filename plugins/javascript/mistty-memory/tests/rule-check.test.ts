@@ -409,6 +409,7 @@ test('reply hook: a stored check this twin cannot parse is skipped, the rest sti
 
   appendFileSync(store.path, `${JSON.stringify({
     content_hash: 'zz',
+    key: 'rule/repo/bad',
     type: 'rule',
     status: 'current',
     subject: 'bad',
@@ -434,6 +435,7 @@ test('reply hook: a stored non-portable pattern is skipped, never thrown', () =>
 
   appendFileSync(store.path, `${JSON.stringify({
     content_hash: 'yy',
+    key: 'rule/repo/legacy',
     type: 'rule',
     status: 'current',
     subject: 'legacy',
