@@ -8,7 +8,7 @@ Vibe has no shared library slot between plugins, so each plugin gets its own
 copy of its language's shared tree under _shared/. Then every plugin is checked
 against the parts of the Agent Plugins 1.0 contract Vibe 3.1.4 enforces at
 load time, so a broken plugin fails here instead of showing up as a diagnostic
-in a live session. A javascript plugin ships its .ts only: Node 24.1 and
+in a live session. A javascript plugin ships its .ts only: Node 24.1.0 and
 later strip the types at run time, so there is no emit step and no .js.
 A plugin under plugins/javascript/ must have a twin folder of
 the same name under plugins/python/, with the same manifest name and
