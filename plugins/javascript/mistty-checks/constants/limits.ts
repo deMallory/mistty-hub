@@ -12,3 +12,9 @@ export const MAX_RETRIES = 2;
 
 /** Files untouched for this long are dropped on the next write: one file per session would grow forever. */
 export const STALE_SECONDS = DAYS_UNTIL_STALE * HOURS_PER_DAY * SECONDS_PER_HOUR;
+
+/** State folder mode: only the user can list or enter it. */
+export const STATE_DIR_MODE = 0o700;
+
+/** Record file mode: only the user can read the claims inside. */
+export const STATE_FILE_MODE = 0o600;

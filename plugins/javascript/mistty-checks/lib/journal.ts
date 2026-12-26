@@ -12,9 +12,9 @@
  * all count zero: a check that cannot see the journal must never block a turn.
  */
 
-import { closeSync, openSync, readSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 
 const MS_PER_HOUR = 3600000;
 
@@ -24,8 +24,46 @@ export const TAIL_BYTES = 1024 * 1024;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   'object' === typeof value && null !== value && !Array.isArray(value);
 
+/** One user's home from the passwd file, or null when the login is unknown. */
+const userHome = (login: string): string | null => {
+  try {
+    for (const line of readFileSync('/etc/passwd', 'utf8').split('\n')) {
+      const fields = line.split(':');
+
+      if (fields[0] === login && 6 <= fields.length && '' !== fields[5]) {
+        return fields[5];
+      }
+    }
+  } catch {
+    // No passwd file: the login cannot be resolved.
+  }
+
+  return null;
+};
+
 /** Expands a leading tilde like Path.expanduser. */
-const expanduser = (path: string): string => (path.startsWith('~') ? join(homedir(), path.slice(1)) : path);
+const expanduser = (value: string): string => {
+  if (!value.startsWith('~')) {
+    return value;
+  }
+
+  if ('~' === value) {
+    return homedir();
+  }
+
+  if (value.startsWith('~/')) {
+    return join(homedir(), value.slice(2));
+  }
+  const slash = value.indexOf('/');
+  const login = value.slice(1, -1 === slash ? undefined : slash);
+  const home = userHome(login);
+
+  if (null === home) {
+    throw new Error('Could not determine home directory.');
+  }
+
+  return -1 === slash ? home : join(home, value.slice(slash + 1));
+};
 
 /**
  * The home PLUGIN_DATA sits under, or null when it cannot be seen. PLUGIN_DATA
@@ -36,11 +74,16 @@ const recoveredHome = (pluginData: string | undefined): string | null => {
   if (!pluginData) {
     return null;
   }
-  const parts = expanduser(pluginData).split('/');
+  const path = normalize(expanduser(pluginData));
+  const parts = path.split('/');
   const logs = parts.lastIndexOf('logs');
 
-  if (0 >= logs) {
+  if (0 > logs) {
     return null;
+  }
+
+  if (0 === logs) {
+    return '.';
   }
 
   return parts.slice(0, logs).join('/') || '/';

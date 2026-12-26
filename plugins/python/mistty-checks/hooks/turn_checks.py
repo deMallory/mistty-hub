@@ -30,6 +30,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import time
 import traceback
 from typing import Any, NamedTuple, NewType
@@ -130,19 +131,12 @@ CAUSAL_REASON = (
 # One send-back names a few tokens, not every number the answer carried.
 MAX_NAMED_TOKENS = 5
 
-TEST_COMMAND = re.compile(
-    r"""(?x)(?:^|[\s;&|(/])(?:
-        pytest | py\.test | tox | nox
-      | python3?\s+-m\s+(?:pytest|unittest)
-      | cargo\s+(?:test|nextest)
-      | go\s+test
-      | (?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test
-      | jest | vitest | mocha | playwright\s+test
-      | (?:make|just)\s+test
-      | mvn\s+(?:test|verify) | gradlew?\s+test
-      | phpunit | rspec | dotnet\s+test | swift\s+test | mix\s+test | ctest
-    )(?:$|[\s;&|)])"""
+_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_PYTHON = re.compile(r"^python(?:\d+(?:\.\d+)?)?$")
+_DIRECT_RUNNERS = frozenset(
+    {"pytest", "py.test", "tox", "nox", "jest", "vitest", "mocha", "phpunit", "rspec", "ctest"}
 )
+_TEST_SUBCOMMAND = frozenset({"go", "dotnet", "swift", "mix", "gradle", "gradlew"})
 
 TESTS_PASS_CLAIM = re.compile(
     r"""(?ix)
@@ -177,8 +171,147 @@ TRAILING_PROGRESS_NOTE = re.compile(
 PROSE_EXTENSIONS = {"md", "mdx", "markdown", "txt", "rst", "adoc"}
 
 
+def _shell_segments(command: str) -> list[list[str]]:
+    """The command split into shell words per segment, respecting quotes."""
+    segments: list[list[str]] = []
+    words: list[str] = []
+    word: list[str] = []
+    quote: str | None = None
+    escaped = False
+
+    def end_word() -> None:
+        if word:
+            words.append("".join(word))
+            word.clear()
+
+    def end_segment() -> None:
+        end_word()
+        if words:
+            segments.append(list(words))
+            words.clear()
+
+    for char in command:
+        if escaped:
+            word.append(char)
+            escaped = False
+            continue
+        if quote == "'":
+            if char == "'":
+                quote = None
+            else:
+                word.append(char)
+            continue
+        if quote == '"':
+            if char == '"':
+                quote = None
+            elif char == "\\":
+                escaped = True
+            else:
+                word.append(char)
+            continue
+        if char in ("'", '"'):
+            quote = char
+            continue
+        if char == "\\":
+            escaped = True
+            continue
+        if char in " \t\r\n\v\f":
+            end_word()
+            continue
+        if char in ";|&()":
+            end_segment()
+            continue
+        word.append(char)
+    end_segment()
+    return segments
+
+
+def _strip_prefix(tokens: list[str]) -> list[str]:
+    """Drop assignments and command wrappers before the invoked program."""
+    while tokens:
+        head = tokens[0]
+        if _ASSIGNMENT.match(head):
+            tokens = tokens[1:]
+            continue
+        if head == "sudo":
+            tokens = tokens[1:]
+            while tokens and tokens[0].startswith("-"):
+                option = tokens[0]
+                tokens = tokens[1:]
+                if option in ("-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-T") and tokens:
+                    tokens = tokens[1:]
+            continue
+        if head in ("command", "exec", "nohup", "time"):
+            tokens = tokens[1:]
+            while tokens and tokens[0].startswith("-"):
+                tokens = tokens[1:]
+            continue
+        if head == "env":
+            tokens = tokens[1:]
+            while tokens and (tokens[0].startswith("-") or _ASSIGNMENT.match(tokens[0])):
+                tokens = tokens[1:]
+            continue
+        if head in ("uv", "poetry", "pipenv", "npx", "bunx", "pnpx"):
+            tokens = tokens[1:]
+            if head in ("uv", "poetry", "pipenv") and tokens and tokens[0] == "run":
+                tokens = tokens[1:]
+            while tokens and tokens[0].startswith("-"):
+                tokens = tokens[1:]
+            continue
+        break
+    return tokens
+
+
+def _first_argument(tokens: list[str]) -> str | None:
+    """The first argument that is not an option."""
+    for token in tokens:
+        if not token.startswith("-") and not token.startswith("+"):
+            return token
+    return None
+
+
+def _matches_invocation(tokens: list[str]) -> bool:
+    tokens = _strip_prefix(tokens)
+    if not tokens:
+        return False
+    head = tokens[0].rsplit("/", 1)[-1]
+    args = tokens[1:]
+    if _PYTHON.match(head):
+        return any(
+            arg == "-m" and index + 1 < len(args) and args[index + 1] in ("pytest", "unittest")
+            for index, arg in enumerate(args)
+        )
+    if head in _DIRECT_RUNNERS:
+        return True
+    if head == "playwright":
+        return args[:1] == ["test"]
+    if head == "cargo":
+        return _first_argument(args) in ("test", "nextest")
+    if head in _TEST_SUBCOMMAND:
+        return _first_argument(args) == "test"
+    if head == "mvn":
+        return _first_argument(args) in ("test", "verify")
+    if head in ("make", "just"):
+        return _first_argument(args) == "test"
+    if head in ("npm", "pnpm", "yarn", "bun"):
+        index = 0
+        while index < len(args) and args[index].startswith("-"):
+            index += 1
+        if index >= len(args):
+            return False
+        if args[index] == "test":
+            return True
+        return (
+            args[index] == "run"
+            and index + 1 < len(args)
+            and args[index + 1] == "test"
+        )
+    return False
+
+
 def is_test_command(command: str) -> bool:
-    return TEST_COMMAND.search(command) is not None
+    """Whether a shell command runs tests, not merely mentions a runner word."""
+    return any(_matches_invocation(segment) for segment in _shell_segments(command))
 
 
 # A negation earlier in the same sentence turns the phrase into a denial.
@@ -232,7 +365,7 @@ def record_tool(
     """Notes one tool call that ran. Calls made from inside a program never get here."""
     if tool in ("write_file", "edit"):
         note_edit(record, tool_input.get("file_path") or tool_input.get("path"))
-    elif tool in ("bash", "start"):
+    elif tool in ("bash", "start", "process_start"):
         note_test_run(record, tool_input.get("command"), output)
     elif tool == "read_file":
         note_read(record, output)
@@ -419,12 +552,29 @@ def load(path: Path) -> Record:
     return record
 
 
+STATE_DIR_MODE = 0o700
+STATE_FILE_MODE = 0o600
+
+
 def save(path: Path, record: Record) -> None:
-    with suppress(OSError):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(asdict(record)))
-        tmp.replace(path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=STATE_DIR_MODE)
+        os.chmod(path.parent, STATE_DIR_MODE)
+        descriptor, temp_name = tempfile.mkstemp(
+            prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+        )
+        temp = Path(temp_name)
+        try:
+            os.fchmod(descriptor, STATE_FILE_MODE)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(asdict(record)))
+            temp.replace(path)
+        finally:
+            with suppress(OSError):
+                if temp.exists():
+                    temp.unlink()
+    except OSError:
+        return
     prune_stale(path.parent, path)
 
 

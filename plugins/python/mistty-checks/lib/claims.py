@@ -29,6 +29,15 @@ SHA = re.compile(
 MUTATION_KEYS = ("broke", "red", "revert", "green", "diff")
 MUTATION_LINE = re.compile(r"(?im)^[ \t]*mutation:[ \t]*(.+)$")
 MUTATION_KEY = re.compile(r"(?i)\b(broke|red|revert|green|diff)=")
+MUTATION_RED = re.compile(
+    r"(?i)\b(?:fail(?:ed|ing|s|ure)?|error(?:ed|s)?|panic(?:ked|s)?|traceback|assert\w*|broke\w*|red)\b"
+)
+MUTATION_GREEN = re.compile(r"(?i)\b(?:pass(?:ed|es|ing)?|green|success(?:ful)?|\d+/\d+)\b")
+MUTATION_REVERT = re.compile(r"(?i)^[0-9a-f]{7,40}$")
+MUTATION_DIFF = re.compile(
+    r"(?i)^(?:clean|empty|none|same|unchanged|back|no\s+(?:changes|diff))$"
+)
+MUTATION_PLACEHOLDERS = frozenset({"x", "ok", "todo", "tbd", "none", "n/a", "-", "..."})
 
 # A cause an answer gives for how the code behaved. The cause marker alone is
 # too common ("I could not run them because the database is down"), so the
@@ -98,8 +107,25 @@ def seen(texts: Iterable[str]) -> tuple[list[str], list[str]]:
     return numbers(joined), shas(joined)
 
 
+def _valid_mutation(found: dict[str, str]) -> bool:
+    """Whether the five mutation values look like evidence, not placeholders."""
+    broke = found["broke"]
+    if (
+        len(broke) < 2
+        or broke.lower() in MUTATION_PLACEHOLDERS
+        or not any(char.isalnum() for char in broke)
+    ):
+        return False
+    return (
+        MUTATION_RED.search(found["red"]) is not None
+        and MUTATION_REVERT.fullmatch(found["revert"]) is not None
+        and MUTATION_GREEN.search(found["green"]) is not None
+        and MUTATION_DIFF.fullmatch(found["diff"]) is not None
+    )
+
+
 def mutation_line(text: str) -> dict[str, str] | None:
-    """The five keys of one `mutation:` line, or None when one is missing or empty."""
+    """The five keys of one `mutation:` line with evidence, or None when invalid."""
     match = MUTATION_LINE.search(text)
     if match is None:
         return None
@@ -110,6 +136,8 @@ def mutation_line(text: str) -> dict[str, str] | None:
         stop = marks[index + 1].start() if index + 1 < len(marks) else len(body)
         found.setdefault(mark.group(1).lower(), body[mark.end() : stop].strip())
     if any(not found.get(key) for key in MUTATION_KEYS):
+        return None
+    if not _valid_mutation(found):
         return None
     return {key: found[key] for key in MUTATION_KEYS}
 

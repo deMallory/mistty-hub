@@ -9,10 +9,10 @@
  * twin's file.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { leafToolName, parentSessionId, type RawEvent } from '../_shared/vibe-hook.ts';
-import { MAX_RETRIES, STALE_SECONDS } from '../constants/limits.ts';
+import { MAX_RETRIES, STALE_SECONDS, STATE_DIR_MODE, STATE_FILE_MODE } from '../constants/limits.ts';
 import { causalClaim, claimed, claimsFix, MAX_TOKENS, mutationLine, seen } from './claims.ts';
 import { asksSince } from './journal.ts';
 import {
@@ -20,7 +20,6 @@ import {
   NEGATION,
   PROSE_EXTENSIONS,
   SENTENCE_END,
-  TEST_COMMAND,
   TESTS_PASS_CLAIM,
   TRAILING_PROGRESS_NOTE,
 } from '../constants/patterns.ts';
@@ -132,8 +131,217 @@ export const parseEvent = (event: RawEvent): TurnEvent => {
   };
 };
 
-/** Whether a shell command is a test run. */
-export const isTestCommand = (command: string): boolean => TEST_COMMAND.test(command);
+/** The command split into shell words per segment, respecting quotes. */
+const shellSegments = (command: string): string[][] => {
+  const segments: string[][] = [];
+  let words: string[] = [];
+  let word = '';
+  let quote: string | null = null;
+  let escaped = false;
+
+  const endWord = (): void => {
+    if ('' !== word) {
+      words.push(word);
+      word = '';
+    }
+  };
+  const endSegment = (): void => {
+    endWord();
+
+    if (0 < words.length) {
+      segments.push(words);
+      words = [];
+    }
+  };
+
+  for (const char of command) {
+    if (escaped) {
+      word += char;
+      escaped = false;
+      continue;
+    }
+
+    if ('\'' === quote) {
+      if ('\'' === char) {
+        quote = null;
+      } else {
+        word += char;
+      }
+      continue;
+    }
+
+    if ('"' === quote) {
+      if ('"' === char) {
+        quote = null;
+      } else if ('\\' === char) {
+        escaped = true;
+      } else {
+        word += char;
+      }
+      continue;
+    }
+
+    if ('\'' === char || '"' === char) {
+      quote = char;
+      continue;
+    }
+
+    if ('\\' === char) {
+      escaped = true;
+      continue;
+    }
+
+    if (' \t\r\n\v\f'.includes(char)) {
+      endWord();
+      continue;
+    }
+
+    if (';|&()'.includes(char)) {
+      endSegment();
+      continue;
+    }
+    word += char;
+  }
+  endSegment();
+
+  return segments;
+};
+
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const PYTHON = /^python(?:\d+(?:\.\d+)?)?$/;
+const DIRECT_RUNNERS = new Set([ 'pytest', 'py.test', 'tox', 'nox', 'jest', 'vitest', 'mocha', 'phpunit', 'rspec', 'ctest' ]);
+const TEST_SUBCOMMAND = new Set([ 'go', 'dotnet', 'swift', 'mix', 'gradle', 'gradlew' ]);
+
+/** Drop assignments and command wrappers before the invoked program. */
+const stripPrefix = (tokens: string[]): string[] => {
+  let rest = tokens;
+
+  while (0 < rest.length) {
+    const head = rest[0] as string;
+
+    if (ASSIGNMENT.test(head)) {
+      rest = rest.slice(1);
+      continue;
+    }
+
+    if ('sudo' === head) {
+      rest = rest.slice(1);
+      while (0 < rest.length && (rest[0] as string).startsWith('-')) {
+        const option = rest[0] as string;
+
+        rest = rest.slice(1);
+
+        if ([ '-u', '-g', '-C', '-h', '-p', '-r', '-t', '-U', '-T' ].includes(option) && 0 < rest.length) {
+          rest = rest.slice(1);
+        }
+      }
+      continue;
+    }
+
+    if ([ 'command', 'exec', 'nohup', 'time' ].includes(head)) {
+      rest = rest.slice(1);
+      while (0 < rest.length && (rest[0] as string).startsWith('-')) {
+        rest = rest.slice(1);
+      }
+      continue;
+    }
+
+    if ('env' === head) {
+      rest = rest.slice(1);
+      while (0 < rest.length && ((rest[0] as string).startsWith('-') || ASSIGNMENT.test(rest[0] as string))) {
+        rest = rest.slice(1);
+      }
+      continue;
+    }
+
+    if ([ 'uv', 'poetry', 'pipenv', 'npx', 'bunx', 'pnpx' ].includes(head)) {
+      rest = rest.slice(1);
+
+      if ([ 'uv', 'poetry', 'pipenv' ].includes(head) && 'run' === rest[0]) {
+        rest = rest.slice(1);
+      }
+      while (0 < rest.length && (rest[0] as string).startsWith('-')) {
+        rest = rest.slice(1);
+      }
+      continue;
+    }
+    break;
+  }
+
+  return rest;
+};
+
+/** The first argument that is not an option. */
+const firstArgument = (tokens: string[]): string | null => {
+  for (const token of tokens) {
+    if (!token.startsWith('-') && !token.startsWith('+')) {
+      return token;
+    }
+  }
+
+  return null;
+};
+
+const matchesInvocation = (tokens: string[]): boolean => {
+  const rest = stripPrefix(tokens);
+
+  if (0 === rest.length) {
+    return false;
+  }
+  const head = (rest[0] as string).split('/').at(-1) ?? '';
+  const args = rest.slice(1);
+
+  if (PYTHON.test(head)) {
+    return args.some((arg, index) => '-m' === arg && [ 'pytest', 'unittest' ].includes(args[index + 1] ?? ''));
+  }
+
+  if (DIRECT_RUNNERS.has(head)) {
+    return true;
+  }
+
+  if ('playwright' === head) {
+    return 'test' === args[0];
+  }
+
+  if ('cargo' === head) {
+    return [ 'test', 'nextest' ].includes(firstArgument(args) ?? '');
+  }
+
+  if (TEST_SUBCOMMAND.has(head)) {
+    return 'test' === firstArgument(args);
+  }
+
+  if ('mvn' === head) {
+    return [ 'test', 'verify' ].includes(firstArgument(args) ?? '');
+  }
+
+  if ('make' === head || 'just' === head) {
+    return 'test' === firstArgument(args);
+  }
+
+  if ([ 'npm', 'pnpm', 'yarn', 'bun' ].includes(head)) {
+    let index = 0;
+
+    while (index < args.length && (args[index] as string).startsWith('-')) {
+      index += 1;
+    }
+
+    if (index >= args.length) {
+      return false;
+    }
+
+    if ('test' === args[index]) {
+      return true;
+    }
+
+    return 'run' === args[index] && 'test' === args[index + 1];
+  }
+
+  return false;
+};
+
+/** Whether a shell command runs tests, not merely mentions a runner word. */
+export const isTestCommand = (command: string): boolean => shellSegments(command).some(matchesInvocation);
 
 /** How many times ch occurs in s. */
 const count = (s: string, ch: string): number => s.split(ch).length - 1;
@@ -212,7 +420,7 @@ export const recordTool = (
 ): void => {
   if ('write_file' === tool || 'edit' === tool) {
     noteEdit(record, toolInput.file_path || toolInput.path);
-  } else if ('bash' === tool || 'start' === tool) {
+  } else if ('bash' === tool || 'start' === tool || 'process_start' === tool) {
     noteTestRun(record, toolInput.command, output);
   } else if ('read_file' === tool) {
     noteRead(record, output);
@@ -592,9 +800,24 @@ export class RecordStore {
     return {
       readFile: path => readFileSync(path, 'utf8'),
       writeFileAtomic: (path, text) => {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(`${path.slice(0, -'.json'.length)}.tmp`, text, 'utf8');
-        renameSync(`${path.slice(0, -'.json'.length)}.tmp`, path);
+        const folder = dirname(path);
+
+        mkdirSync(folder, { recursive: true, mode: STATE_DIR_MODE });
+        chmodSync(folder, STATE_DIR_MODE);
+        const temp = `${path}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
+
+        try {
+          writeFileSync(temp, text, { encoding: 'utf8', mode: STATE_FILE_MODE });
+          chmodSync(temp, STATE_FILE_MODE);
+          renameSync(temp, path);
+        } catch (error) {
+          try {
+            unlinkSync(temp);
+          } catch {
+            // A temp file already gone changes nothing.
+          }
+          throw error;
+        }
       },
       remove: path => {
         unlinkSync(path);
@@ -689,6 +912,7 @@ export const considerSendBack = (event: TurnEvent, store: RecordStore, path: str
 
   noteAnswer(record, event.responseText);
   record.asks = asksSince(vibeHome, event.sessionId ?? '', record.turn_started_at);
+
   if (record.retries < MAX_RETRIES) {
     const reason = refusal(record, event.responseText);
 

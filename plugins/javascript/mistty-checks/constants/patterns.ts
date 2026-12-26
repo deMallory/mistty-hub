@@ -1,35 +1,8 @@
 /**
- * The turn checks' detection data: the test-command pattern, the claim and
- * announcement wordings, and the prose-file set. The decisions in lib/checks.ts
- * read these as data and add no wording of their own.
+ * The turn checks' detection data: the claim and announcement wordings,
+ * mutation evidence patterns, and the prose-file set. The decisions in
+ * lib/checks.ts read these as data and add no wording of their own.
  */
-
-/** A test command, recognized inside wrappers and chains. */
-export const TEST_COMMAND = new RegExp(
-  `(?:^|[\\s;&|(/])(?:${[
-    'pytest',
-    'py\\.test',
-    'tox',
-    'nox',
-    'python3?\\s+-m\\s+(?:pytest|unittest)',
-    'cargo\\s+(?:test|nextest)',
-    'go\\s+test',
-    '(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test',
-    'jest',
-    'vitest',
-    'mocha',
-    'playwright\\s+test',
-    '(?:make|just)\\s+test',
-    'mvn\\s+(?:test|verify)',
-    'gradlew?\\s+test',
-    'phpunit',
-    'rspec',
-    'dotnet\\s+test',
-    'swift\\s+test',
-    'mix\\s+test',
-    'ctest',
-  ].join('|')})(?:$|[\\s;&|)])`,
-);
 
 /** The phrase "the tests pass", in the shapes a final answer uses. */
 export const TESTS_PASS_CLAIM = new RegExp(
@@ -86,13 +59,20 @@ export const MUTATION_LINE = /^[ \t]*mutation:[ \t]*(.+)$/gim;
 /** The five keys that line must carry. */
 export const MUTATION_KEY = /\b(broke|red|revert|green|diff)=/gi;
 
+/** Evidence shapes for the mutation line's five fields. */
+export const MUTATION_RED = /\b(?:fail(?:ed|ing|s|ure)?|error(?:ed|s)?|panic(?:ked|s)?|traceback|assert\w*|broke\w*|red)\b/i;
+export const MUTATION_GREEN = /\b(?:pass(?:ed|es|ing)?|green|success(?:ful)?|\d+\/\d+)\b/i;
+export const MUTATION_REVERT = /^[0-9a-f]{7,40}$/i;
+export const MUTATION_DIFF = /^(?:clean|empty|none|same|unchanged|back|no\s+(?:changes|diff))$/i;
+export const MUTATION_PLACEHOLDERS = new Set([ 'x', 'ok', 'todo', 'tbd', 'none', 'n/a', '-', '...' ]);
+
 /**
  * A cause an answer gives for how the code behaved. The cause marker alone is
  * too common ("I could not run them because the database is down"), so the same
  * sentence must also name a behaviour, in BEHAVIOUR.
  */
 export const CAUSAL_CLAIM = new RegExp(
-  [
+  `${[
     '\\b(?:because',
     'caused\\s+by',
     'due\\s+to',
@@ -100,13 +80,13 @@ export const CAUSAL_CLAIM = new RegExp(
     'results?\\s+from',
     'the\\s+reason\\s+(?:is|was)',
     'which\\s+is\\s+why',
-  ].join('|') + ')\\b',
+  ].join('|') })\\b`,
   'i',
 );
 
 /** The behaviours a flagged cause must be about. */
 export const BEHAVIOUR = new RegExp(
-  [
+  `${[
     '\\b(?:fail\\w*',
     'pass\\w*',
     'error\\w*',
@@ -125,7 +105,7 @@ export const BEHAVIOUR = new RegExp(
     'dropped',
     'drops',
     'truncat\\w*',
-  ].join('|') + ')\\b',
+  ].join('|') })\\b`,
   'i',
 );
 

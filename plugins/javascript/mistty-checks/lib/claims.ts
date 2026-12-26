@@ -12,8 +12,13 @@ import {
   CAUSAL_CLAIM,
   DENIED_CAUSE,
   FIX_CLAIM,
+  MUTATION_DIFF,
+  MUTATION_GREEN,
   MUTATION_KEY,
   MUTATION_LINE,
+  MUTATION_PLACEHOLDERS,
+  MUTATION_RED,
+  MUTATION_REVERT,
   RATIO,
   SENTENCE,
   SHA_TOKEN,
@@ -69,7 +74,23 @@ export const seen = (texts: readonly string[]): [string[], string[]] => {
   return [ numbers(joined), shas(joined) ];
 };
 
-/** The five keys of one `mutation:` line, or null when one is missing or empty. */
+/** Whether the five mutation values look like evidence, not placeholders. */
+const validMutation = (found: Map<string, string>): boolean => {
+  const broke = found.get('broke') ?? '';
+
+  if (2 > broke.length || MUTATION_PLACEHOLDERS.has(broke.toLowerCase()) || !/[A-Za-z0-9]/.test(broke)) {
+    return false;
+  }
+
+  return (
+    MUTATION_RED.test(found.get('red') ?? '') &&
+    MUTATION_REVERT.test(found.get('revert') ?? '') &&
+    MUTATION_GREEN.test(found.get('green') ?? '') &&
+    MUTATION_DIFF.test(found.get('diff') ?? '')
+  );
+};
+
+/** The five keys of one `mutation:` line with evidence, or null when invalid. */
 export const mutationLine = (text: string): Record<string, string> | null => {
   const line = matches(MUTATION_LINE, text)[0];
 
@@ -88,7 +109,7 @@ export const mutationLine = (text: string): Record<string, string> | null => {
     }
   }
 
-  if (MUTATION_KEYS.some(key => !found.get(key))) {
+  if (MUTATION_KEYS.some(key => !found.get(key)) || !validMutation(found)) {
     return null;
   }
 

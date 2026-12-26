@@ -16,6 +16,9 @@ import { join } from 'node:path';
 import { COMPILE_SCRIPT, REGEX_CALL, RUFF_RULES, RUFF_TIMEOUT_MS, UNSUPPORTED } from '../constants/edit-check.ts';
 import { pySuffix } from '../utils/py-suffix.ts';
 
+/** System interpreters to try when a restricted PATH hides python3. */
+const PYTHON_FALLBACKS = [ '/usr/bin/python3', '/usr/local/bin/python3', '/opt/homebrew/bin/python3' ];
+
 /** The side-effecting steps the check calls, injectable so tests pass fakes. */
 export interface EditCheckDeps {
   isFile: (path: string) => boolean;
@@ -59,6 +62,22 @@ export const defaultDeps = (pathEnv: string | undefined): EditCheckDeps => ({
         }
       } catch {
         // Not executable or not a file: keep looking.
+      }
+    }
+
+    if ('python3' !== name) {
+      return null;
+    }
+
+    for (const candidate of PYTHON_FALLBACKS) {
+      try {
+        if (statSync(candidate).isFile()) {
+          accessSync(candidate, constants.X_OK);
+
+          return candidate;
+        }
+      } catch {
+        // No usable system python3 here: keep looking.
       }
     }
 
@@ -142,7 +161,7 @@ export const regexFindings = (path: string, source: string): string[] => {
 
 /** Findings for a Python file: a syntax error, then ruff's undefined-name lines when ruff is on the PATH. */
 export const pythonFindings = (path: string, source: string, deps: EditCheckDeps): string[] => {
-  const python = deps.which('python3');
+  const python = deps.which('python3') ?? deps.which('python');
 
   if (null !== python) {
     const compiled = deps.run([ python, '-X', 'utf8', '-c', COMPILE_SCRIPT, path ], { input: source });

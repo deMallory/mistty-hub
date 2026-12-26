@@ -18,6 +18,9 @@ import subprocess
 import sys
 import traceback
 
+# Vibe digests the installed folder; a __pycache__ written into it breaks the pin.
+sys.dont_write_bytecode = True
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
 
 from vibe_hook import leaf_tool_name, project_dir, read_event, respond  # noqa: E402
