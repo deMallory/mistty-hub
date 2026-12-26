@@ -3,6 +3,14 @@
 Append newest first. One entry per meaningful action, with date, branch/commit when known,
 proof and Linear reference.
 
+## 2026-12-26 (Stage 4 soak start)
+
+- Live fixes PR #35 merged to main (`48e0b20`); plugin installed on David's Mac from that tree to `~/.vibe/plugins/mistty-memory`.
+- Live config at `~/.vibe/mistty-hub/memory/config.json` (0600): `capture_auto_write: true`, all shadow modes on (`capture_classifier`, `dedup_judge`, `prose_judge`, `curator`: `"shadow"`), `mistral_batch_base_url: "https://api.mistral.ai/v1"`, `mistral_models.prose: "ministral-8b-latest"` because the EU API list lacks `shieldstral-1-0-3b`.
+- Pre-soak live store snapshot: 15 repo folders, 14 legacy candidate logs (~1100 lines), 2 stores with records (repo `ff557f5974247c2b` 4, `global` 4), no measures or shadow logs. Rollback: set a key to `"off"`.
+- Live smoke: `mistral-5-nano` and `ministral-8b-latest` chat JSON succeed; real batch job uploads and creates as `QUEUED` (pending after 15 min; poll window 30 min).
+- Weekly checks due 2027-01-02, 2027-01-09, 2027-01-16; week-four go/no-go due 2027-01-23. Ledger and plan updated.
+
 ## 2026-12-26 (live Mistral smoke fixes)
 
 - Live smoke on the Mac with the real EU key found three client gaps before the soak: `mistral-5-nano` rejects `temperature: 0`; reasoning models return `message.content` as a content-block list with thinking and text blocks; and the Mistral Batch API has no `/batch` route on the EU host, requires `POST /batch/jobs` with top-level `model`, and only creates jobs on `https://api.mistral.ai/v1`.

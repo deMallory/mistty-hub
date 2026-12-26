@@ -30,7 +30,7 @@ Continue the mistty-memory hub plugin from the survey (`Research/mistty/agent-me
 | 1. Measurement and live baseline | [STAGE1.md](STAGE1.md) | Done, PR #28 (`5a4243b`) | Both twins green, live disposable-store proof, baseline recorded before any model call |
 | 2. Mistral integration foundation | [STAGE2.md](STAGE2.md) | Done, PR #29 (`449d836`) | No-network unit tests, failure/timeout/bad-JSON tests, secrets absent from store and logs |
 | 3. Classifiers in shadow mode | [STAGE3.md](STAGE3.md) | In progress: 3A, 3B, 3C shadow modes and 3D curator shipped, default off | Each phase beats its shadow gate before active use |
-| 4. Soak and release | [STAGE4.md](STAGE4.md) | Not started | Four weeks of weekly evidence and a week-four go/no-go Decision in Linear |
+| 4. Soak and release | [STAGE4.md](STAGE4.md) | In progress, started 2026-12-26; week-four due 2027-01-23 | Four weeks of weekly evidence and a week-four go/no-go Decision in Linear |
 
 ## Stage 3 phases
 

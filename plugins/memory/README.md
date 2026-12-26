@@ -1,6 +1,6 @@
 # mistty-memory project ledger
 
-Status: active. Stage 1, Stage 2, Stage 3A, Stage 3B, Stage 3C and Stage 3D are implemented. Active classifier modes wait for confirmed-label gates; the curator active mode waits for its dry-run gate.
+Status: active. Stage 1, Stage 2, Stage 3A, Stage 3B, Stage 3C and Stage 3D are implemented. Active classifier modes wait for confirmed-label gates; the curator active mode waits for its dry-run gate. Stage 4 soak started 2026-12-26; week-four go/no-go due 2027-01-23.
 Linear project: Agentic memory, P-MTY-23 (`b93b73e2-5d76-4afd-bc8b-76c6a307ea3e`).
 Linear issues: MTY-982 (soak), MTY-983 (judge tiers), MTY-985 (curator), MTY-1011 (live store), MTY-1024 (flaky test).
 
@@ -21,7 +21,7 @@ Linear issues: MTY-982 (soak), MTY-983 (judge tiers), MTY-985 (curator), MTY-101
 - Stage 1 merged in PR #28 (`5a4243b`). Baseline recorded: capture recall 28.6%, precision 85.7%, duplicate rate 13.3%, French 0/6, synthetic rule adherence 50%.
 - Stage 2 merged in PR #29 (`449d836`). Both twins have the Mistral client foundation; no hook calls a model by default.
 - Stage 3A shipped capture classifier shadow mode (`capture_classifier: "shadow"`), Stage 3B shipped dedup residue judge shadow mode (`dedup_judge: "shadow"`), Stage 3C shipped prose rule judge shadow mode (`prose_judge: "shadow"`), all default off with shadow logs, eval metrics, fixtures and tests. Active modes stay off until their shadow gates pass on David-confirmed labels.
-- Stage 3D shipped the curator (`curator: "off" | "shadow" | "active"`, default off, CLI `curate [--json]`): deterministic exact-duplicate merge and 90-day one-off expiry, a Batch API contested-pair digest at 50% cost, shadow proposals in `shadow.jsonl`, secret-free `curator` measures rows, and active apply (never deletes; supersede writes a successor snapshot). Active mode waits for the dry-run gate. Next: Stage 4 soak.
+- Stage 3D shipped the curator (`curator: "off" | "shadow" | "active"`, default off, CLI `curate [--json]`): deterministic exact-duplicate merge and 90-day one-off expiry, a Batch API contested-pair digest at 50% cost, shadow proposals in `shadow.jsonl`, secret-free `curator` measures rows, and active apply (never deletes; supersede writes a successor snapshot). Active mode waits for the dry-run gate. Stage 4 soak started 2026-12-26 with all four classifiers in shadow mode on the live store; weekly evidence due 2027-01-02, 2027-01-09, 2027-01-16 and 2027-01-23.
 
 ## Plan location note
 
