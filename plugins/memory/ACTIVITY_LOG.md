@@ -3,6 +3,15 @@
 Append newest first. One entry per meaningful action, with date, branch/commit when known,
 proof and Linear reference.
 
+## 2026-12-26 (live Mistral smoke fixes)
+
+- Live smoke on the Mac with the real EU key found three client gaps before the soak: `mistral-5-nano` rejects `temperature: 0`; reasoning models return `message.content` as a content-block list with thinking and text blocks; and the Mistral Batch API has no `/batch` route on the EU host, requires `POST /batch/jobs` with top-level `model`, and only creates jobs on `https://api.mistral.ai/v1`.
+- Removed `temperature` from chat and batch request bodies in both twins and fixtures, and updated the request-shape test.
+- Added message text extraction for string content or content-block lists (only `type: "text"` blocks), in `lib/mistral.py/.ts` with Python and JS tests.
+- Added `mistral_batch_base_url` config (`https://api.mistral.ai/v1` default) to both twins, moved batch steps to that base and routes (`/files`, `/batch/jobs`, `/batch/jobs/<id>`, `/files/<id>/content`), added top-level `model`, added `TIMEOUT_EXCEEDED` to terminal statuses, and changed polling to 5 s x 360 (30 min).
+- Live verification: `mistral-5-nano` and `ministral-8b-latest` chat calls succeed with strict JSON; a real batch job uploads and creates as `QUEUED` (it was still queued after 15 min, so the batch poll window is now 30 min). Updated both READMEs, EXAMPLES, PORT, page, config/mistral docstrings and the Stage 2/3 ledger.
+- Verification: build 30 plugins clean, Python memory suite 261 tests OK (1 skipped), Node memory suite 226 tests (225 pass, 1 skipped), tsc clean, ESLint 0 errors (60 warnings).
+
 ## 2026-12-26 (Stage 3D curator)
 
 - Added `curator` config (`off` default, `shadow` and `active`; invalid falls back to `off`), `mistral_models.curator` default `ministral-8b-latest`, and `curate [--json]` CLI in both twins.

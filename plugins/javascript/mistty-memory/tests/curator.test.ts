@@ -43,7 +43,6 @@ interface BatchFixture {
   request: {
     model: string;
     messages: Array<{ role: string; content: string }>;
-    temperature: number;
     max_tokens: number;
     response_format: unknown;
   };
@@ -175,11 +174,11 @@ const batchTransportFor = (
       return { status: 200, body: JSON.stringify(data.batch.upload) };
     }
 
-    if ('POST' === method && url.endsWith('/batch')) {
+    if ('POST' === method && url.endsWith('/batch/jobs')) {
       return { status: 200, body: JSON.stringify(data.batch.create) };
     }
 
-    if ('GET' === method && url.includes('/batch/')) {
+    if ('GET' === method && url.includes('/batch/jobs/')) {
       polls.count += 1;
 
       if (polls.count <= (options.pollQueued ?? 0)) {
@@ -323,16 +322,18 @@ test('batch client polls, validates, caches and charges half price', () => withC
     assert.equal(result.error, null);
     assert.equal(result.model, MODEL);
     assert.equal(result.prompt_version, CURATOR_PROMPT_VERSION);
-    assert.deepStrictEqual(sleeps, [ 1 ]);
+    assert.deepStrictEqual(sleeps, [ 5 ]);
     assert.deepStrictEqual(calls.map(call => call.method), [ 'POST', 'POST', 'GET', 'GET', 'GET' ]);
+    assert.equal(calls[0]?.url.startsWith('https://api.mistral.ai/v1/'), true);
     assert.equal(calls[0]?.url.endsWith('/files'), true);
     assert.equal(calls[0]?.headers['Content-Type']?.includes('multipart/form-data; boundary='), true);
-    assert.equal(calls[1]?.url.endsWith('/batch'), true);
+    assert.equal(calls[1]?.url.endsWith('/batch/jobs'), true);
     assert.deepStrictEqual(JSON.parse(calls[1]?.body ?? '{}'), {
       input_files: [ 'file_fixture_curator' ],
       endpoint: '/v1/chat/completions',
+      model: 'ministral-8b-latest',
     });
-    assert.equal(calls[2]?.url.endsWith('/batch/batch_fixture_curator'), true);
+    assert.equal(calls[2]?.url.endsWith('/batch/jobs/batch_fixture_curator'), true);
     assert.equal(calls[4]?.url.endsWith('/files/output_fixture_curator/content'), true);
     assert.equal(calls.every(call => 'Bearer test-key' === call.headers.Authorization), true);
 

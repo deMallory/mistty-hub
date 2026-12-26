@@ -1,7 +1,7 @@
 """Mistty memory config: <memory root>/config.json, fail-open to defaults.
 
 Stage 1 reads capture_auto_write live; Stage 2 adds the Mistral client
-foundation keys. The file is a JSON object; unknown keys are ignored, a bad
+foundation keys, including mistral_batch_base_url for the Batch API host. The file is a JSON object; unknown keys are ignored, a bad
 or missing file falls back to the defaults, and an invalid value falls back
 on its own key only.
 
@@ -45,6 +45,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "prose_judge": "off",
     "curator": "off",
     "mistral_base_url": "https://api.eu.mistral.ai/v1",
+    "mistral_batch_base_url": "https://api.mistral.ai/v1",
     "mistral_model": "mistral-5-nano",
     "mistral_models": {
         "triage": "mistral-5-nano",
@@ -126,7 +127,7 @@ def load_config(root: Path | None = None) -> dict[str, Any]:
     value = raw.get("curator")
     if isinstance(value, str) and value in CURATOR_MODES:
         config["curator"] = value
-    for key in ("mistral_base_url", "mistral_model"):
+    for key in ("mistral_base_url", "mistral_batch_base_url", "mistral_model"):
         value = raw.get(key)
         if isinstance(value, str) and value:
             config[key] = value

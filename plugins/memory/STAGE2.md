@@ -17,6 +17,7 @@ Extend `<memory root>/config.json`, with per-key fallback to defaults on invalid
 | --- | --- | --- |
 | `capture_auto_write` | `true` | Stage 1 behavior |
 | `mistral_base_url` | `https://api.eu.mistral.ai/v1` | EU endpoint plus optional override |
+| `mistral_batch_base_url` | `https://api.mistral.ai/v1` | Batch API base (the EU endpoint has no `/batch/jobs` route; override if needed) |
 | `mistral_model` | `mistral-5-nano` | Fallback model |
 | `mistral_models` | `triage: mistral-5-nano`, `capture: ministral-8b-latest`, `dedup: ministral-8b-latest`, `prose: shieldstral-1-0-3b` | Task model map |
 | `mistral_timeout_seconds` | `15.0` | HTTP timeout |
@@ -35,7 +36,8 @@ API key resolution: non-empty `MISTRAL_API_KEY` environment value first, then co
 - Strict local JSON Schema subset validation: types, object properties/required/additionalProperties, arrays/items/bounds, enum exact JSON equality, string length in code points. Invalid schema shape returns false.
 - Request hash: sha256 of sorted-key compact JSON of model, prompt version, messages and schema. Both twins produce the same hash.
 - Cache: `<memory root>/cache/mistral/<hash>.json`, directory 0700, file 0600, atomic replace, shared by twins. Cache hits answer before key and budget checks and log zero tokens/cost/attempts.
-- Request: POST `<base>/chat/completions`, `temperature: 0`, `max_tokens` from config, `response_format: {"type":"json_object"}`, JSON messages.
+- Request: POST `<base>/chat/completions`, no `temperature` field (reasoning models such as `mistral-5-nano` reject `temperature: 0`), `max_tokens` from config, `response_format: {"type":"json_object"}`, JSON messages.
+- Reply parsing accepts string `message.content` or a reasoning content-block list, taking only `type: "text"` blocks and ignoring thinking blocks.
 - Retries: timeout, network errors, HTTP 408, 429 and 5xx. No retry on other HTTP statuses, bad JSON, bad envelope or schema failure.
 - Errors are fail-open: return `None` and log one row. Codes: `missing_key`, `budget_exceeded`, `timeout`, `network`, `http_<status>`, `bad_envelope`, `bad_json`, `schema`.
 - Daily budget check sums `cost_eur` of `model_call` rows for the call date across all repos.

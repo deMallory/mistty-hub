@@ -119,6 +119,7 @@ test('config: capture_auto_write defaults on and reads false', () => withSide(si
     prose_judge: 'off',
     curator: 'off',
     mistral_base_url: 'https://api.eu.mistral.ai/v1',
+    mistral_batch_base_url: 'https://api.mistral.ai/v1',
     mistral_model: 'mistral-5-nano',
     mistral_models: {
       triage: 'mistral-5-nano',

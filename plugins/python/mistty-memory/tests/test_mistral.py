@@ -133,6 +133,7 @@ class ConfigRows(Isolated):
         self.assertEqual(loaded, config.DEFAULT_CONFIG)
         self.assertTrue(config.capture_auto_write(self.root))
         self.assertEqual(loaded["mistral_base_url"], "https://api.eu.mistral.ai/v1")
+        self.assertEqual(loaded["mistral_batch_base_url"], "https://api.mistral.ai/v1")
         self.assertEqual(loaded["mistral_model"], "mistral-5-nano")
         self.assertEqual(loaded["mistral_models"]["triage"], "mistral-5-nano")
         self.assertEqual(loaded["mistral_timeout_seconds"], 15.0)
@@ -182,6 +183,8 @@ class ConfigRows(Isolated):
             ({"capture_auto_write": 1}, "capture_auto_write", True),
             ({"mistral_base_url": ""}, "mistral_base_url", "https://api.eu.mistral.ai/v1"),
             ({"mistral_base_url": 5}, "mistral_base_url", "https://api.eu.mistral.ai/v1"),
+            ({"mistral_batch_base_url": ""}, "mistral_batch_base_url", "https://api.mistral.ai/v1"),
+            ({"mistral_batch_base_url": 5}, "mistral_batch_base_url", "https://api.mistral.ai/v1"),
             ({"mistral_model": ""}, "mistral_model", "mistral-5-nano"),
             ({"mistral_model": 5}, "mistral_model", "mistral-5-nano"),
             ({"mistral_api_key": 5}, "mistral_api_key", ""),
@@ -484,6 +487,27 @@ class CallSuccess(Isolated):
         self.assertFalse(row["cache_hit"])
         self.assertEqual(row["attempts"], 1)
 
+    def test_content_blocks_use_only_text_blocks(self) -> None:
+        response = {
+            "choices": [{
+                "message": {
+                    "content": [
+                        {"type": "thinking", "thinking": [{"type": "text", "text": "hidden"}]},
+                        {"type": "text", "text": "{\"ok\": true}"},
+                    ],
+                },
+            }],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 9},
+        }
+        payload = json.dumps(response).encode("utf-8")
+        result, calls, fixture = self.call(
+            "chat-ok.json", responder=lambda u, h, b, t: (200, payload)
+        )
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.last_row()["prompt_tokens"], 12)
+        self.assertEqual(self.last_row()["completion_tokens"], 9)
+
     def test_cache_file_is_0600_in_a_0700_directory(self) -> None:
         result, calls, fixture = self.call("chat-ok.json")
         self.assertEqual(result, {"ok": True})
@@ -510,7 +534,7 @@ class CallSuccess(Isolated):
         self.assertEqual(calls[0]["timeout"], 3.0)
         body = json.loads(calls[0]["body"].decode("utf-8"))
         self.assertEqual(body["max_tokens"], 64)
-        self.assertEqual(body["temperature"], 0)
+        self.assertNotIn("temperature", body)
         self.assertEqual(body["response_format"], {"type": "json_object"})
 
     def test_model_comes_from_the_task_mapping(self) -> None:
