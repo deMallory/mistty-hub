@@ -19,6 +19,24 @@ test('sed in-place variants require approval, plain sed does not', () => {
   assert.equal(analyzeShellCommandPolicy([ 'sed', '-n', 's/a/b/i', 'f' ]).requiresApproval, false);
 });
 
+test('sed w, W, e and s///e require approval', () => {
+  for (const tokens of [
+    [ 'sed', 'w out', 'f' ],
+    [ 'sed', 'W out', 'f' ],
+    [ 'sed', '1e echo hi', 'f' ],
+    [ 'sed', 's/a/b/e', 'f' ],
+    [ 'sed', 's,a\\,b,c,e', 'f' ],
+    [ 'sed', '-e', 's/a/b/w out', 'f' ],
+  ]) {assert.equal(analyzeShellCommandPolicy(tokens).requiresApproval, true, tokens.join(' '))}
+
+  for (const tokens of [
+    [ 'sed', 's/a/b/', 'f' ],
+    [ 'sed', 's/a/b/g', 'f' ],
+    [ 'sed', 's,a\\,b,c,', 'f' ],
+    [ 'sed', '-f', 'rewrite.sed', 'f' ],
+  ]) {assert.equal(analyzeShellCommandPolicy(tokens).requiresApproval, false, tokens.join(' '))}
+});
+
 test('sort output and compress-program require approval', () => {
   assert.equal(analyzeShellCommandPolicy([ 'sort', '-o', 'out', 'in' ]).requiresApproval, true);
   assert.equal(analyzeShellCommandPolicy([ 'sort', '--output=out', 'in' ]).requiresApproval, true);
@@ -97,10 +115,23 @@ test('git repository config with an active pager requires approval', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'policy-ts-'));
   try {
     fs.mkdirSync(path.join(root, 'repo', '.git'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'clean', '.git'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'clean', '.git', 'config'), '[core]\n');
     fs.writeFileSync(path.join(root, 'repo', '.git', 'config'), '[core]\n\tpager = cat\n');
-    assert.equal(gitRepositoryRequiresApproval([ 'git', 'status' ], path.join(root, 'repo')), true);
+    const repo = path.join(root, 'repo');
+    const clean = path.join(root, 'clean');
+
+    assert.equal(gitRepositoryRequiresApproval([ 'git', 'status' ], clean), false);
+    assert.equal(gitRepositoryRequiresApproval([ 'git', 'show' ], clean), false);
+    assert.equal(gitRepositoryRequiresApproval([ 'git', 'status' ], repo), true);
+    assert.equal(gitRepositoryRequiresApproval([ 'git', 'show' ], repo), true);
+    assert.equal(gitRepositoryRequiresApproval([ 'git', 'blame', 'a.py' ], repo), true);
+    assert.equal(gitRepositoryRequiresApproval([ 'git', '-C', repo, 'show', 'HEAD' ], clean), true);
+    assert.equal(gitRepositoryRequiresApproval([ 'git', `--git-dir=${path.join(repo, '.git')}`, 'show', 'HEAD' ], clean), true);
     fs.writeFileSync(path.join(root, 'repo', '.git', 'config'), '[core]\n\tpager =\n');
-    assert.equal(gitRepositoryRequiresApproval([ 'git', 'status' ], path.join(root, 'repo')), false);
+    assert.equal(gitRepositoryRequiresApproval([ 'git', 'status' ], repo), false);
+    fs.writeFileSync(path.join(root, 'repo', '.git', 'config'), '[include]\n\tpath = extra\n');
+    assert.equal(gitRepositoryRequiresApproval([ 'git', 'status' ], repo), true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

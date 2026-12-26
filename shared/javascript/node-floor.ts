@@ -6,7 +6,7 @@
  */
 
 /** The oldest Node a hook twin runs on, as `major.minor.patch`. */
-export const NODE_FLOOR = '26.13.1';
+export const NODE_FLOOR = '24.1.0';
 
 /** Whether a Node version meets the floor, compared field by field as numbers. */
 export const nodeFloorMet = (version: string): boolean => {

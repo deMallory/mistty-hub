@@ -69,7 +69,7 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     mode.add_argument("name", help=", ".join(gates.MODES))
     approve = commands.add_parser("approve", help="open one or more gates, or every gate of the mode")
     approve.add_argument(
-        "gate", nargs="*", choices=gates.GATES, help="gates to open; every gate of the mode when none is named"
+        "gate", nargs="*", help="gates to open; every gate of the mode when none is named"
     )
     yes = commands.add_parser("yes", help="release one shared class for one call")
     yes.add_argument("cls", choices=gates.SHARED_CLASSES, help=", ".join(gates.SHARED_CLASSES))
@@ -92,6 +92,10 @@ def _mode_state(args: argparse.Namespace) -> gates.State | None:
 
 def _approved_state(args: argparse.Namespace, state: gates.State | None) -> gates.State | None:
     """The state after the approve command, or None when the gate is off."""
+    invalid = [gate for gate in args.gate if gate not in gates.GATES]
+    if invalid:
+        print(f"argument gate: invalid choice: {invalid[0]!r}", file=sys.stderr)
+        return None
     if state is None:
         print(f"Gate off: set a mode first, for example `{gates.CLI} mode work`.")
         return None
@@ -144,10 +148,12 @@ def _plan_line(folder: Path) -> str:
     if file is None:
         return ""
     lines = file.read_text(encoding="utf-8").rstrip().splitlines()
-    title = next((line[2:].strip() for line in lines if line.startswith("# ")), file.name)
+    title = gates.sanitize_text(
+        next((line[2:].strip() for line in lines if line.startswith("# ")), file.name)
+    )
     open_n = sum(1 for line in lines if line.lstrip().startswith("- [ ]"))
     total = sum(1 for line in lines if line.lstrip().startswith("- ["))
-    return f"\nPlan: {title} ({open_n} of {total} open)"
+    return gates.sanitize_text(f"\nPlan: {title} ({open_n} of {total} open)")
 
 
 def _plan_text(folder: Path, state: gates.State | None) -> str:
@@ -160,7 +166,9 @@ def _plan_text(folder: Path, state: gates.State | None) -> str:
     total = sum(1 for line in lines if line.lstrip().startswith("- ["))
     count = f"{open_n} of {total} boxes open." if total else "No boxes in the plan."
     gate = "open" if state is not None and "plan" in (state.approved or ()) else "closed"
-    return f"Plan ({file.name}, gate plan: {gate})\n\n{chr(10).join(lines)}\n\n{count}"
+    return gates.sanitize_text(
+        f"Plan ({file.name}, gate plan: {gate})\n\n{chr(10).join(lines)}\n\n{count}"
+    )
 
 
 if __name__ == "__main__":

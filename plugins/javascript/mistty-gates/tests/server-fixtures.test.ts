@@ -9,15 +9,16 @@
  * stdin, one per line. Placeholders /vibe-home and /repo stand for the per-test
  * temp repo and VIBE_HOME and are substituted before the run.
  *
- * Every case sets PLUGIN_DATA to a temp dir and writes the session folder there,
- * and runs the server with cwd set to a different temp dir, proving the server
- * never reads its process cwd. The banner case runs the real banner hook and
- * checks it recorded the session folder.
+ * Every case writes the session folder under the temp VIBE_HOME's
+ * mistty-hub/gates/ and runs the server with cwd set to a different temp dir,
+ * proving the server never reads its process cwd. PLUGIN_DATA is set to a
+ * different temp dir so the test proves the server no longer reads it. The
+ * banner case runs the real banner hook and checks it recorded the folder.
  */
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -127,9 +128,12 @@ const writeState = (ctx: Ctx, state: string | null): void => {
   writeFileSync(file, content, 'utf8');
 };
 
-/** Writes the session folder the way the banner hook does. */
+/** Writes the session folder the way the banner hook does: under VIBE_HOME. */
 const writeSessionFolder = (ctx: Ctx): void => {
-  writeFileSync(join(ctx.pluginData, 'session-folder'), ctx.repo, 'utf8');
+  const folder = stateHome(ctx.home);
+
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'session-folder'), ctx.repo, 'utf8');
 };
 
 /** Runs the real server on the requests, with cwd a different temp dir on purpose. */
@@ -227,7 +231,11 @@ test('the banner hook records the session folder', () => {
     });
 
     assert.equal(0, done.status, `stderr: ${done.stderr}`);
-    assert.equal(ctx.repo, readFileSync(join(ctx.pluginData, 'session-folder'), 'utf8'));
+    const sessionFile = join(stateHome(ctx.home), 'session-folder');
+
+    assert.equal(ctx.repo, readFileSync(sessionFile, 'utf8'));
+    assert.equal(statSync(sessionFile).mode & 0o777, 0o600);
+    assert.equal(readdirSync(stateHome(ctx.home)).filter(name => name.endsWith('.tmp')).length, 0);
 
     const reply = '' === done.stdout.trim() ? null : JSON.parse(done.stdout) as { hook_specific_output: { additional_context: string } };
 

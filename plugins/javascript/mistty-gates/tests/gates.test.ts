@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { ToolCall } from '../../../../shared/javascript/call.ts';
-import { sharedClass } from '../../../../shared/javascript/edit-detect.ts';
+import { sharedClass, sharedClasses } from '../../../../shared/javascript/edit-detect.ts';
 import { Gate } from '../lib/gate.ts';
 import { banner, decide, refused, refusalText, statusText } from '../lib/gates.ts';
 import { decodeGate, LEASE_SECONDS, StateStore, stateHome } from '../lib/state.ts';
 import type { GatesDeps } from '../types/gates-deps.ts';
 import type { GateState, Mode } from '../types/gate-state.ts';
 import type { Refusal } from '../types/refusal.ts';
+import type { HookEvent } from '../types/hook-event.ts';
 
 const STORE_HOME = '/home/test/mistty-hub/gates';
 const GOV = fileURLToPath(new URL('../bin/mistty-gov.ts', import.meta.url));
@@ -198,7 +199,13 @@ const answerShell = (store: StateStore, command: string, folder = '/proj'): stri
     deps: {
       readCall: () => shellCall(command, folder),
       gates: { ...fakeDetection(), store },
-      shared: { classOf: sharedClass, consumeLease: (where, cls) => store.consumeLease(where, cls) },
+      shared: {
+        classOf: sharedClass,
+        classesOf: sharedClasses,
+        consumeLease: (where, cls) => store.consumeLease(where, cls),
+        consumeLeases: (where, classes) => store.consumeLeases(where, classes),
+        leased: (where, cls) => store.leased(where, cls),
+      },
     },
   });
 
@@ -237,6 +244,7 @@ test('each shared class is refused with its wording', () => {
   const { store } = memStore();
 
   store.save(state('work', [ 'plan', 'tests' ]));
+
   for (const [ cls, command ] of Object.entries(SHARED_COMMANDS)) {
     assert.equal(answerShell(store, command), sharedText(cls), cls);
   }
@@ -301,6 +309,90 @@ test('the yes verb writes a one-use lease and says what it releases', () => {
     store.save({ project: store.projectKey(project), gate: decodeGate('work', [ 'plan', 'tests' ], '') });
     assert.equal(answerShell(store, SHARED_COMMANDS.stash, project), null);
     assert.equal(answerShell(store, SHARED_COMMANDS.stash, project), sharedText('stash'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a compound command needs a lease for every shared class', () => {
+  const { store } = memStore();
+  const command = 'git stash -u && git reset --hard && git push --force';
+
+  store.save(state('work', [ 'plan', 'tests' ]));
+  store.grantLease('/proj', 'stash');
+  assert.equal(answerShell(store, command), sharedText('reset'));
+  store.grantLease('/proj', 'reset');
+  assert.equal(answerShell(store, command), sharedText('push'));
+  store.grantLease('/proj', 'push');
+  assert.equal(answerShell(store, command), null);
+  assert.equal(answerShell(store, command), sharedText('stash'));
+});
+
+test('the guard unquotes words, unwraps commands and follows cd into the state folder', () => {
+  for (const command of [
+    'm"istty"-gov mode dev',
+    'env approve plan',
+    'command approve plan',
+    'cd . && approve plan tests',
+    '~/.local/bin/approve mode dev',
+    'sed -n \'1e /tmp/bin/approve plan\' plan.md',
+    'cd /home/test/mistty-hub && cat gates/abc.json',
+    'cat /home/test/mistty-hub/gates/*.json',
+  ]) {
+    const reason = decide(null, call([], command), fakeDetection());
+
+    assert.ok(null !== reason && reason.includes('only the user changes the gates'), command);
+  }
+});
+
+test('a plan symlink cannot open source writes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gates-plan-link-'));
+
+  try {
+    const home = stateHome(join(root, 'vibe-home'));
+    const repo = join(root, 'repo');
+
+    mkdirSync(join(repo, 'src'), { recursive: true });
+    writeFileSync(join(repo, 'src', 'app.ts'), 'x = 1');
+    symlinkSync(join(repo, 'src', 'app.ts'), join(repo, 'plan.md'));
+    const store = new StateStore({ home });
+
+    store.save({ project: store.projectKey(repo), gate: decodeGate('work', [], '') });
+    const gate = new Gate({ home });
+    const event: HookEvent = {
+      hook_event_name: 'pre_tool',
+      cwd: repo,
+      tool_name: 'file_system.write_file',
+      tool_input: { file_path: 'plan.md' },
+    };
+    const reply = gate.answer(event);
+
+    assert.ok(null !== reply && reply.reason.includes('approves the plan'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a malformed tool_name fails closed', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gates-malformed-'));
+
+  try {
+    const home = stateHome(join(root, 'vibe-home'));
+    const repo = join(root, 'repo');
+
+    mkdirSync(join(repo, 'src'), { recursive: true });
+    const store = new StateStore({ home });
+
+    store.save({ project: store.projectKey(repo), gate: decodeGate('work', [], '') });
+    const event: HookEvent = {
+      hook_event_name: 'pre_tool',
+      cwd: repo,
+      tool_name: [ 'file_system.bash' ],
+      tool_input: { command: 'rm -rf src' },
+    };
+    const reply = new Gate({ home }).answer(event);
+
+    assert.ok(null !== reply && reply.reason.includes('approves the plan'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

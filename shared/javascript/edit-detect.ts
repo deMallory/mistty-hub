@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { analyzeShellCommandPolicy, gitRepositoryIdentity } from './shell-policy.ts';
+import { analyzeShellCommandPolicy, gitRepositoryIdentity, gitRepositoryRequiresApproval } from './shell-policy.ts';
 import { resolve, ValueError, type ToolCall } from './call.ts';
 
 export { readCall, resolve } from './call.ts';
@@ -30,7 +30,12 @@ const SECRET_NAMES = new Set([ '.env', '.envrc', 'id_rsa', 'id_ed25519', 'id_ecd
 const SECRET_SUFFIXES = [ '.pem', '.key', '.p12', '.pfx', '.kdbx' ];
 const SECRET_NAME_OK = new Set([ '.env.example', '.env.sample', '.env.template' ]);
 const SECRET_IN_COMMAND =
-  /(?:^|[\s/\\="'`])(\.env(?:\.[\w-]+)?|id_rsa|id_ed25519|id_ecdsa|credentials\.json|[\w.-]+\.(?:pem|key|p12|pfx|kdbx))(?=$|[\s/\\="'`])/gi;
+  /(?:^|[\s/\\"'=<>`|;&()])(\.env(?:\.[\w-]+)?|id_rsa|id_ed25519|id_ecdsa|credentials\.json|[\w.-]+\.(?:pem|key|p12|pfx|kdbx))(?=$|[\s/\\"'=<>`|;&()])/gi;
+const SECRET_GLOB_SAMPLES = [
+  '.env', '.env.local', '.env.a', '.env1', '.envrc',
+  'id_rsa', 'id_ed25519', 'id_ecdsa', 'credentials.json',
+  'a.pem', 'a.key', 'a.p12', 'a.pfx', 'a.kdbx',
+];
 
 const READ_ONLY = new Set([
   'ls', 'cat', 'pwd', 'rg', 'grep', 'find', 'head', 'tail', 'wc', 'echo', 'which',
@@ -82,6 +87,8 @@ const SCAN_TIMEOUT_MS = 10_000;
 export const isMutation = (call: ToolCall): boolean => {
   if (ALWAYS_MUTATING.has(call.tool) || FILE_WRITERS.has(call.tool)) {return true}
 
+  if (!call.tool) {return 0 < call.paths.length || null !== call.command}
+
   if (!SHELLS.has(call.tool)) {return false}
 
   if (null === call.command || call.overridden) {return true}
@@ -114,7 +121,13 @@ export const shellMutates = (command: string, cwd: string, shellCwd: string): bo
 
     if (commandMutates(tokens)) {return true}
 
-    if ('git' === tokens[0] && (cwdUnknown || !sameRepository(possibleCwds, cwd))) {return true}
+    if ('git' === tokens[0]) {
+      if (cwdUnknown || !sameRepository(possibleCwds, cwd)) {return true}
+
+      for (const candidate of possibleCwds) {
+        if (gitRepositoryRequiresApproval(tokens, candidate)) {return true}
+      }
+    }
   }
 
   return false;
@@ -130,9 +143,12 @@ export const commandMutates = (tokens: readonly string[]): boolean => {
   if (!READ_ONLY.has(program)) {return true}
 
   if ('git' === program) {
-    if (0 === args.length || !READ_ONLY_GIT.has(args[0] as string)) {return true}
-    const checkedAs = GIT_CHECKED_AS.get(args[0] as string) ?? (args[0] as string);
-    args = [ checkedAs, ...args.slice(1) ];
+    const rest = withoutGitOptions(args);
+
+    if (0 === rest.length || !READ_ONLY_GIT.has(rest[0] as string)) {return true}
+    const prefixLength = args.length - rest.length;
+    const checkedAs = GIT_CHECKED_AS.get(rest[0] as string) ?? (rest[0] as string);
+    args = [ ...args.slice(0, prefixLength), checkedAs, ...rest.slice(1) ];
     tokens = [ 'git', ...args ];
   }
 
@@ -148,11 +164,12 @@ export const commandMutates = (tokens: readonly string[]): boolean => {
  * own answer cannot lift them. A command the lexer cannot read has no class:
  * it is still a mutation, and the mode gates answer it.
  */
-export const sharedClass = (call: ToolCall): string | null => {
-  if (!SHELLS.has(call.tool) || null === call.command || call.overridden) {return null}
+export const sharedClasses = (call: ToolCall): string[] => {
+  if (!SHELLS.has(call.tool) || null === call.command || call.overridden) {return []}
   const { parts } = splitShell(call.command);
 
-  if (null === parts) {return null}
+  if (null === parts) {return []}
+  const found: string[] = [];
 
   for (const part of parts) {
     let tokens: string[];
@@ -163,12 +180,19 @@ export const sharedClass = (call: ToolCall): string | null => {
       continue;
     }
     const [ named, args ] = programOf(tokens);
-    const found = classOf(named, args);
+    const cls = classOf(named, args);
 
-    if (null !== found) {return found}
+    if (null !== cls && !found.includes(cls)) {found.push(cls)}
   }
 
-  return null;
+  return found;
+};
+
+/** The first shared class a shell call reaches, or null when it stays local. */
+export const sharedClass = (call: ToolCall): string | null => {
+  const classes = sharedClasses(call);
+
+  return 0 === classes.length ? null : classes[0] as string;
 };
 
 /** The program and its arguments, past `env`, `sudo` and their own options. */
@@ -226,7 +250,21 @@ const withoutGitOptions = (args: readonly string[]): string[] => {
     const option = rest[0] as string;
     rest = rest.slice(1);
 
-    if (GIT_OPTIONS_WITH_VALUE.has(option) && 0 < rest.length) {rest = rest.slice(1)}
+    if (GIT_OPTIONS_WITH_VALUE.has(option)) {
+      if (0 < rest.length) {rest = rest.slice(1)}
+      continue;
+    }
+
+    if (
+      2 < option.length
+      && (
+        option.startsWith('-C')
+        || option.startsWith('-c')
+        || option.startsWith('--git-dir=')
+        || option.startsWith('--work-tree=')
+        || option.startsWith('--namespace=')
+      )
+    ) {continue}
   }
 
   return rest;
@@ -304,12 +342,21 @@ export const touchesSecret = (call: ToolCall): boolean => {
     if (undefined !== group && !SECRET_NAME_OK.has(group.toLowerCase())) {return true}
   }
 
+  for (const word of shellWords(call.command)) {
+    if (wordTouchesSecret(word)) {return true}
+
+    try {
+      if (isSecret(resolve(word, call.shellCwd))) {return true}
+    } catch {
+      // An unreadable command word cannot hide a secret; other checks still run.
+    }
+  }
+
   return false;
 };
 
-/** Whether the path names a secret file. */
-export const isSecret = (p: string): boolean => {
-  const name = path.basename(p).toLowerCase();
+const secretNameIsSecret = (name: string): boolean => {
+  name = name.toLowerCase();
 
   if (SECRET_NAME_OK.has(name)) {return false}
 
@@ -318,10 +365,147 @@ export const isSecret = (p: string): boolean => {
   return SECRET_SUFFIXES.some(suffix => name.endsWith(suffix));
 };
 
-/** Whether the path is a test path: a test directory or a test file name. */
+/** Whether the path names a secret file, after resolving symlinks. */
+export const isSecret = (p: string): boolean =>
+  secretNameIsSecret(path.basename(p)) || secretNameIsSecret(path.basename(real(p)));
+
+/** Match one shell-style glob against a name, case folded. */
+const globMatches = (pattern: string, name: string): boolean => {
+  pattern = pattern.toLowerCase();
+  name = name.toLowerCase();
+  const pieces: string[] = [ '^' ];
+  let index = 0;
+  while (index < pattern.length) {
+    const character = pattern[index] as string;
+
+    if ('*' === character) {
+      pieces.push('.*');
+      index += 1;
+    } else if ('?' === character) {
+      pieces.push('.');
+      index += 1;
+    } else if ('[' === character) {
+      let end = index + 1;
+
+      if (end < pattern.length && ('!' === pattern[end] || '^' === pattern[end])) {end += 1}
+
+      if (end < pattern.length && ']' === pattern[end]) {end += 1}
+
+      while (end < pattern.length && ']' !== pattern[end]) {end += 1}
+
+      if (end >= pattern.length) {
+        pieces.push('\\[');
+        index += 1;
+      } else {
+        let stuff = pattern.slice(index + 1, end);
+
+        if (stuff.startsWith('!')) {
+          stuff = `^${ stuff.slice(1) }`;
+        } else if (stuff.startsWith('^')) {
+          stuff = `\\^${ stuff.slice(1) }`;
+        }
+        pieces.push(`[${ stuff.replaceAll('\\', '\\\\') }]`);
+        index = end + 1;
+      }
+    } else {
+      pieces.push(character.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      index += 1;
+    }
+  }
+  pieces.push('$');
+  try {
+    return new RegExp(pieces.join(''), 's').test(name);
+  } catch {
+    return true;
+  }
+};
+
+const wordTouchesSecret = (word: string): boolean => {
+  const candidates = [ word ];
+
+  if (word.includes('=')) {candidates.push(word.slice(word.lastIndexOf('=') + 1))}
+
+  for (const candidate of candidates) {
+    const name = candidate.split(/[/\\]/).at(-1) ?? '';
+
+    if ('' === name) {continue}
+
+    if (secretNameIsSecret(name)) {return true}
+
+    if ([ '*', '?', '[' ].some(mark => name.includes(mark))) {
+      if (SECRET_GLOB_SAMPLES.some(sample => globMatches(name, sample))) {return true}
+    }
+  }
+
+  return false;
+};
+
+/** Split shell text into unquoted words, cutting at operators and spaces. */
+export const shellWords = (command: string): string[] => {
+  const words: string[] = [];
+  let current = '';
+  let hasWord = false;
+  let index = 0;
+  const length = command.length;
+  while (index < length) {
+    const character = command[index] as string;
+
+    if ('\'' === character || '"' === character) {
+      const quote = character;
+
+      index += 1;
+      while (index < length && command[index] !== quote) {
+        if (
+          '"' === quote
+          && '\\' === command[index]
+          && index + 1 < length
+          && '"\\$`'.includes(command[index + 1] as string)
+        ) {
+          current += command[index + 1];
+          index += 2;
+          continue;
+        }
+        current += command[index];
+        index += 1;
+      }
+
+      if (index < length) {index += 1}
+      hasWord = true;
+      continue;
+    }
+
+    if ('\\' === character && index + 1 < length) {
+      current += command[index + 1];
+      index += 2;
+      hasWord = true;
+      continue;
+    }
+
+    if (' \t\r\n|&;<>()'.includes(character)) {
+      if (hasWord) {
+        words.push(current);
+        current = '';
+        hasWord = false;
+      }
+      index += 1;
+      continue;
+    }
+    current += character;
+    index += 1;
+    hasWord = true;
+  }
+
+  if (hasWord) {words.push(current)}
+
+  return words;
+};
+
+/** Whether the path is a test path: a test directory or name, after realpath. */
 export const isTestPath = (p: string): boolean => {
-  if (p.split('/').some(part => TEST_DIR_NAMES.has(part.toLowerCase()))) {return true}
-  const name = path.basename(p).toLowerCase();
+  const resolved = real(p);
+
+  if (resolved.split(/[\\/]/).some(part => TEST_DIR_NAMES.has(part.toLowerCase()))) {return true}
+  const name = path.basename(resolved).toLowerCase();
 
   return name.startsWith('test_') || TEST_FILE_SUFFIXES.some(suffix => name.endsWith(suffix));
 };
@@ -374,17 +558,101 @@ export const allUnder = (paths: readonly string[], root: string | null): boolean
  * decides what a marker is, through `git diff --cached --check`. Any git error
  * fails open: the call then answers to the gates alone.
  */
+const MARKER_CONTROL =
+  /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[PX^_][^\x1b]*\x1b\\|[@-_])|[\x00-\x1f\x7f]/g;
+
+const plainMarkerName = (name: string): string => name.replace(MARKER_CONTROL, '');
+
 export const commitMarkerRefusal = (call: ToolCall): string | null => {
-  if (null === call.command || !COMMIT.test(call.command)) {return null}
-  const files = stagedMarkerFiles(call.shellCwd);
+  if (null === call.command) {return null}
+  const invocations = gitCommitInvocations(call.command);
+
+  if (0 === invocations.length) {return null}
+  const files: string[] = [];
+
+  for (const repoOptions of invocations) {
+    for (const file of stagedMarkerFiles(call.shellCwd, repoOptions)) {
+      if (!files.includes(file)) {files.push(file)}
+    }
+  }
 
   if (0 === files.length) {return null}
 
-  return `Refused: conflict markers are staged in ${ files.join(', ')}`;
+  return `Refused: conflict markers are staged in ${ files.map(plainMarkerName).join(', ')}`;
 };
 
-const stagedMarkerFiles = (cwd: string): string[] => {
-  const result = spawnSync('git', [ 'diff', '--cached', '--check' ], {
+/** The repository options of each `git ... commit` in the command text. */
+const gitCommitInvocations = (command: string): string[][] => {
+  const { parts } = splitShell(command);
+
+  if (null === parts) {return COMMIT.test(command) ? [ [] ] : []}
+  const invocations: string[][] = [];
+
+  for (const part of parts) {
+    let tokens: string[];
+
+    try {
+      tokens = shlexSplit(part);
+    } catch {
+      continue;
+    }
+
+    for (let index = 0; index < tokens.length; index += 1) {
+      if ('git' !== tokens[index]) {continue}
+      const repoOptions: string[] = [];
+      let cursor = index + 1;
+
+      while (cursor < tokens.length && (tokens[cursor] as string).startsWith('-')) {
+        const option = tokens[cursor] as string;
+
+        if ('-C' === option && cursor + 1 < tokens.length) {
+          repoOptions.push(option, tokens[cursor + 1] as string);
+          cursor += 2;
+          continue;
+        }
+
+        if (option.startsWith('-C') && 2 < option.length) {
+          repoOptions.push('-C', option.slice(2));
+          cursor += 1;
+          continue;
+        }
+
+        if (('--git-dir' === option || '--work-tree' === option) && cursor + 1 < tokens.length) {
+          repoOptions.push(option, tokens[cursor + 1] as string);
+          cursor += 2;
+          continue;
+        }
+
+        if (option.startsWith('--git-dir=') || option.startsWith('--work-tree=')) {
+          repoOptions.push(option);
+          cursor += 1;
+          continue;
+        }
+
+        if (('-c' === option || '--namespace' === option) && cursor + 1 < tokens.length) {
+          cursor += 2;
+          continue;
+        }
+
+        if ('--' === option) {
+          cursor += 1;
+          break;
+        }
+        cursor += 1;
+      }
+
+      if (cursor < tokens.length && 'commit' === tokens[cursor]) {
+        invocations.push(repoOptions);
+        break;
+      }
+    }
+  }
+
+  return invocations;
+};
+
+const stagedMarkerFiles = (cwd: string, repoOptions: readonly string[] = []): string[] => {
+  const result = spawnSync('git', [ ...repoOptions, 'diff', '--cached', '--check' ], {
     cwd,
     encoding: 'utf8',
     timeout: SCAN_TIMEOUT_MS,
