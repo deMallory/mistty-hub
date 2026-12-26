@@ -16,7 +16,6 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from contextlib import contextmanager
-import fcntl
 import hashlib
 import json
 import os
@@ -53,6 +52,10 @@ _GUARDED_WORDS = (CLI, "mistty-hub/gates")
 _ASK_USER = "The user runs it in their own terminal: ask them, then retry. Never run it yourself."
 # One yes releases one call of one class, and dies after this many seconds.
 LEASE_SECONDS = 120.0
+# Lease lock timing, matched to the Node twin's constants.
+LEASE_LOCK_WAIT_SECONDS = 5.0
+LEASE_LOCK_STALE_SECONDS = 10.0
+LEASE_LOCK_POLL_SECONDS = 0.005
 # What each shared class reaches: named in the refusal so the user knows what one
 # yes releases. The order matches SHARED_CLASSES.
 _SHARED_WORDINGS = {
@@ -418,18 +421,39 @@ def _write_lease_entries(project: Path, entries: list[dict[str, object]]) -> Non
     os.replace(handle.name, path)
 
 
+def _acquire_lease_lock(lock_path: Path) -> None:
+    deadline = time.monotonic() + LEASE_LOCK_WAIT_SECONDS
+    while True:
+        try:
+            fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            try:
+                if time.time() - lock_path.stat().st_mtime > LEASE_LOCK_STALE_SECONDS:
+                    lock_path.unlink()
+            except FileNotFoundError:
+                pass
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"could not lock {lock_path}") from None
+            time.sleep(LEASE_LOCK_POLL_SECONDS)
+            continue
+        os.close(fd)
+        return
+
+
 @contextmanager
 def _lease_lock(project: Path) -> Iterator[None]:
-    """Hold an exclusive lock across a lease read-modify-write."""
+    """Hold an O_EXCL lock file, the same convention the Node twin uses."""
     path = lease_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_name(path.name + ".lock")
-    with open(lock_path, "a", encoding="utf-8") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+    _acquire_lease_lock(lock_path)
+    try:
+        yield
+    finally:
         try:
-            yield
-        finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            lock_path.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def grant_lease(project: Path, cls: str) -> Path:

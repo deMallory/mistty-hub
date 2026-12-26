@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   decodeGate,
   hashProject,
@@ -360,6 +361,55 @@ test('concurrent lease grants keep every class', async () => {
 
     assert.equal(store.leased(project, 'stash'), true);
     assert.equal(store.leased(project, 'push'), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+const PY_HOOKS = fileURLToPath(new URL('../../../python/mistty-gates/hooks', import.meta.url));
+
+/** Runs the Python twin's lease grant or consume against a shared VIBE_HOME. */
+const pyLease = (verb: string, project: string, vibeHome: string, cls: string): string => {
+  const script = [
+    'import sys',
+    'from pathlib import Path',
+    'sys.path.insert(0, sys.argv[1])',
+    'import gates',
+    'if sys.argv[2] == "grant":',
+    '    gates.grant_lease(gates.project_key(Path(sys.argv[3])), sys.argv[4])',
+    'else:',
+    '    print(gates.consume_lease(Path(sys.argv[3]), sys.argv[4]))',
+  ].join('\n');
+  const done = spawnSync('python3', [ '-c', script, PY_HOOKS, verb, project, cls ], {
+    encoding: 'utf8',
+    env: { ...process.env, VIBE_HOME: vibeHome },
+  });
+
+  assert.equal(done.status, 0, done.stderr);
+
+  return done.stdout.trim();
+};
+
+test('the Python and JS twins share one lease lock convention', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gates-cross-lock-'));
+  const vibeHome = join(root, 'vibe-home');
+  const home = stateHome(vibeHome);
+  const project = join(root, 'repo');
+
+  try {
+    mkdirSync(project, { recursive: true });
+    const store = new StateStore({ home });
+
+    pyLease('grant', project, vibeHome, 'stash');
+    assert.deepEqual(readdirSync(home).filter(name => name.endsWith('.lock')), []);
+    assert.equal(store.consumeLease(project, 'stash'), true);
+    assert.deepEqual(readdirSync(home).filter(name => name.endsWith('.lock')), []);
+
+    store.grantLease(project, 'push');
+    assert.deepEqual(readdirSync(home).filter(name => name.endsWith('.lock')), []);
+    assert.equal(pyLease('consume', project, vibeHome, 'push'), 'True');
+    assert.equal(store.leased(project, 'push'), false);
+    assert.deepEqual(readdirSync(home).filter(name => name.endsWith('.lock')), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
