@@ -6,6 +6,7 @@
 
 import { join } from 'node:path';
 import { rootCauseOf } from './state.ts';
+import { shellWords, splitShell } from '../_shared/edit-detect.ts';
 import { approveCommand, CLI } from '../constants/cli.ts';
 import { MODE_GATES } from '../constants/modes.ts';
 import { WORDINGS } from '../constants/wordings.ts';
@@ -87,6 +88,26 @@ export const blocks = (state: GateState): string | null => {
   return null;
 };
 
+const ANSI_ESCAPE =
+  /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[PX^_][^\x1b]*\x1b\\|[@-_])/g;
+
+/** Strip terminal escape sequences and control characters, keeping newlines and tabs. */
+export const sanitizeText = (text: string): string => {
+  let cleaned = text.replace(ANSI_ESCAPE, '');
+  let out = '';
+
+  for (const character of cleaned) {
+    const code = character.codePointAt(0) ?? 0;
+
+    if ('\n' === character || '\t' === character || (32 <= code && 127 !== code)) {
+      out += character;
+    }
+  }
+  cleaned = out;
+
+  return cleaned;
+};
+
 /** The status text the CLI prints: project, mode, gates, root cause, refusals. */
 export const statusText = (state: GateState | null): string => {
   if (null === state) {
@@ -107,7 +128,7 @@ export const statusText = (state: GateState | null): string => {
 
   lines.push(`Refuses: ${blocks(state) ?? 'nothing'}`);
 
-  return lines.join('\n');
+  return sanitizeText(lines.join('\n'));
 };
 
 /**
@@ -242,30 +263,182 @@ const commonRefusal = (gate: GateVariant, call: ToolCall, deps: GatesDeps): Refu
 const onlyTestPaths = (call: ToolCall, deps: GatesDeps): boolean =>
   0 < call.paths.length && call.paths.every(path => deps.isTestPath(path));
 
-/** Whether every path is the plan file or under a plan dir of the project. */
+/** Whether every resolved path is the plan file or under a plan dir of the project. */
 const allPlanPaths = (call: ToolCall, state: GateState, deps: GatesDeps): boolean => {
   if (0 === call.paths.length) {
     return false;
   }
 
-  const project = state.project;
-  const planFiles = PLAN_FILES.map(name => deps.store.projectKey(join(project, name)));
+  const project = deps.store.projectKey(state.project);
+  const planFiles = PLAN_FILES.map(name => join(project, name));
 
-  return call.paths.every(
-    path => planFiles.includes(deps.store.projectKey(path))
-      || PLAN_DIRS.some(dir => deps.allUnder([ path ], join(project, dir))),
-  );
+  return call.paths.every(path => {
+    const resolved = deps.store.projectKey(path);
+
+    return planFiles.includes(resolved)
+      || PLAN_DIRS.some(dir => deps.allUnder([ resolved ], join(project, dir)));
+  });
 };
 
-/** Whether the call names the CLI or writes under the state folder. The
- *  approve shim forwards to this CLI, so its name guards the same way. */
-const namesGuardedState = (call: ToolCall, deps: GatesDeps): boolean => {
-  if (null !== call.command && GUARDED_WORDS.some(word => call.command?.includes(word))) {
-    return true;
+const GUARDED_NAMES = new Set([ CLI, 'approve', `${CLI}.py`, `${CLI}.ts` ]);
+const WRAPPERS = new Set([ 'env', 'command', 'exec', 'nohup', 'sudo', 'time', 'xargs' ]);
+const OPTION_VALUES = new Set([ 'u', 'unset', 'g', 'group', 'p', 'prompt', 'C', 'chdir', 'I', 'n' ]);
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+const INNER_COMMAND_PROGRAMS = new Set([
+  'sed', 'sh', 'bash', 'zsh', 'dash', 'ksh', 'node', 'python', 'python3',
+]);
+
+const basenameOf = (word: string): string => word.replaceAll('\\', '/').split('/').at(-1) ?? '';
+
+const guardedBasename = (name: string): boolean => {
+  const base = name.toLowerCase();
+
+  if (GUARDED_NAMES.has(base) || base.startsWith(CLI)) {return true}
+
+  return base.startsWith('mistty-g') && [ '*', '?', '[' ].some(mark => base.includes(mark));
+};
+
+const expandGuardedWord = (word: string, home: string, cwd: string): string => {
+  const gatesHome = home.replace(/\/+$/, '');
+  const suffix = '/mistty-hub/gates';
+  const vibe = gatesHome.endsWith(suffix)
+    ? gatesHome.slice(0, -suffix.length)
+    : (process.env.VIBE_HOME ?? join(process.env.HOME ?? cwd, '.vibe'));
+  const userHome = process.env.HOME ?? cwd;
+  let expanded = word
+    .replace(/\$\{VIBE_HOME\}/g, vibe)
+    .replaceAll('$VIBE_HOME', vibe)
+    .replace(/\$\{HOME\}/g, userHome)
+    .replaceAll('$HOME', userHome);
+
+  if (expanded.startsWith('~')) {expanded = join(userHome, expanded.slice(1))}
+
+  return expanded;
+};
+
+const executableIsGuarded = (tokens: readonly string[]): boolean => {
+  let rest = [ ...tokens ];
+
+  while (0 < rest.length) {
+    while (0 < rest.length && ASSIGNMENT.test(rest[0] as string)) {rest = rest.slice(1)}
+
+    if (0 === rest.length) {return false}
+    const name = basenameOf(rest[0] as string);
+
+    if (guardedBasename(name)) {return true}
+
+    if (!WRAPPERS.has(name.toLowerCase())) {return false}
+    rest = rest.slice(1);
+
+    while (0 < rest.length && (rest[0] as string).startsWith('-')) {
+      const option = (rest[0] as string).replace(/^-+/, '');
+
+      rest = rest.slice(1);
+
+      if (OPTION_VALUES.has(option) && 0 < rest.length) {rest = rest.slice(1)}
+    }
   }
 
-  if (null !== call.command && 'approve' === call.command.trim().split(/\s+/)[0]) {
-    return true;
+  return false;
+};
+
+const innerWords = (command: string, word: string): string[] => {
+  if (!/[ \t\n]/.test(word)) {return []}
+  const { parts } = splitShell(command);
+
+  if (null === parts) {return word.split(/\s+/)}
+  const programs = new Set<string>();
+
+  for (const part of parts) {
+    const first = shellWords(part)[0];
+
+    if (undefined !== first) {programs.add(basenameOf(first).toLowerCase())}
+  }
+
+  if ([ ...programs ].some(program => INNER_COMMAND_PROGRAMS.has(program))) {
+    return word.split(/\s+/);
+  }
+
+  return [];
+};
+
+const commandMentionsStatePath = (command: string, call: ToolCall, deps: GatesDeps): boolean => {
+  const stateHome = deps.store.home;
+  const possibleCwds = new Set([ call.shellCwd, call.cwd ]);
+  const expandedWords = shellWords(command).map(word => expandGuardedWord(word, stateHome, call.cwd));
+  const { parts } = splitShell(command);
+
+  if (null !== parts) {
+    for (const part of parts) {
+      const tokens = shellWords(part);
+      let index = 0;
+
+      while (index < tokens.length && ASSIGNMENT.test(tokens[index] as string)) {index += 1}
+
+      if (index >= tokens.length) {continue}
+      const program = basenameOf(tokens[index] as string).toLowerCase();
+
+      if ('cd' === program || 'pushd' === program || 'chdir' === program) {
+        for (const token of tokens.slice(index + 1)) {
+          if (token.startsWith('-')) {continue}
+          const expanded = expandGuardedWord(token, stateHome, call.cwd);
+          const nextCwds = [ ...possibleCwds ].map(base =>
+            expanded.startsWith('/') ? expanded : join(base, expanded),
+          );
+
+          for (const cwd of nextCwds) {possibleCwds.add(cwd)}
+          break;
+        }
+      }
+    }
+  }
+
+  for (const word of expandedWords) {
+    if (word.replaceAll('\\', '/').includes('mistty-hub/gates')) {return true}
+
+    for (const candidate of [ word, ...innerWords(command, word) ]) {
+      const expanded = expandGuardedWord(candidate, stateHome, call.cwd);
+      const hasPath = expanded.includes('/') || expanded.includes('\\') || expanded.startsWith('.');
+
+      if (hasPath && guardedBasename(basenameOf(expanded))) {return true}
+
+      if ('' === expanded || expanded.startsWith('-')) {continue}
+
+      for (const base of possibleCwds) {
+        const path = expanded.startsWith('/') ? expanded : join(base, expanded);
+
+        if (deps.allUnder([ path ], stateHome)) {return true}
+      }
+    }
+  }
+
+  return false;
+};
+
+/** Whether the call names the CLI, its approve shim, or the state folder. */
+const namesGuardedState = (call: ToolCall, deps: GatesDeps): boolean => {
+  if (null !== call.command) {
+    const command = call.command;
+
+    if (GUARDED_WORDS.some(word => command.includes(word))) {return true}
+
+    if (commandMentionsStatePath(command, call, deps)) {return true}
+    const { parts } = splitShell(command);
+
+    for (const part of null === parts ? [ command ] : parts) {
+      if (executableIsGuarded(shellWords(part))) {return true}
+    }
+
+    for (const word of shellWords(command)) {
+      const expanded = expandGuardedWord(word, deps.store.home, call.cwd);
+      const hasPath = expanded.includes('/') || expanded.includes('\\') || expanded.startsWith('.');
+
+      if (hasPath && guardedBasename(basenameOf(expanded))) {return true}
+
+      if (innerWords(command, word).some(inner => guardedBasename(basenameOf(inner)))) {
+        return true;
+      }
+    }
   }
 
   return call.paths.some(path => deps.allUnder([ path ], deps.store.home));

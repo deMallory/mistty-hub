@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,7 @@ const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const PLUGIN = join(ROOT, 'plugins', 'javascript', 'mistty-gates');
 const PY_CLI = join(ROOT, 'plugins', 'python', 'mistty-gates', 'bin', 'mistty-gov.py');
 const TS_CLI = join(PLUGIN, 'bin', 'mistty-gov.ts');
+const SHIM = join(PLUGIN, 'bin', 'approve');
 
 /** The one verb sequence both CLIs run. */
 const STEPS: string[][] = [
@@ -89,6 +90,66 @@ test('the Python and TypeScript gov CLIs answer identically over one verb sequen
       assert.ok(py.stdout.equals(ts.stdout), `stdout differs at '${label}': py=${JSON.stringify(py.stdout.toString('utf8'))} ts=${JSON.stringify(ts.stdout.toString('utf8'))}`);
       assert.deepStrictEqual(stateFiles(homePy), stateFiles(homeTs), `state file bytes differ at '${label}'`);
     }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test('the approve shim prepends approve for plan and bare approve', () => {
+  mkdirSync(join(ROOT, 'tmp'), { recursive: true });
+  const scratch = mkdtempSync(join(ROOT, 'tmp', 'cli-shim-'));
+  const home = join(scratch, 'vibe-home');
+  const project = join(scratch, 'project');
+
+  mkdirSync(project, { recursive: true });
+  mkdirSync(join(home, 'plugins'), { recursive: true });
+  symlinkSync(PLUGIN, join(home, 'plugins', 'mistty-gates'), 'dir');
+
+  try {
+    const env = { ...process.env, VIBE_HOME: home };
+
+    assert.equal(run(process.execPath, [ TS_CLI, '--project', project, 'mode', 'work' ], home).status, 0);
+    const one = spawnSync('/bin/sh', [ SHIM, 'plan' ], { cwd: project, encoding: 'utf8', env });
+
+    assert.equal(one.status, 0, one.stderr);
+    const stateFile = () => {
+      const dir = join(home, 'mistty-hub', 'gates');
+      const name = readdirSync(dir).find(file => file.endsWith('.json')) as string;
+
+      return JSON.parse(readFileSync(join(dir, name), 'utf8')) as { approved: string[] };
+    };
+
+    assert.deepEqual(stateFile().approved, [ 'plan' ]);
+    assert.equal(run(process.execPath, [ TS_CLI, '--project', project, 'mode', 'work' ], home).status, 0);
+    const bare = spawnSync('/bin/sh', [ SHIM ], { cwd: project, encoding: 'utf8', env });
+
+    assert.equal(bare.status, 0, bare.stderr);
+    assert.deepEqual(stateFile().approved, [ 'plan', 'tests' ]);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test('CLI status and plan strip terminal escapes from repo text', () => {
+  mkdirSync(join(ROOT, 'tmp'), { recursive: true });
+  const scratch = mkdtempSync(join(ROOT, 'tmp', 'cli-ansi-'));
+  const home = join(scratch, 'vibe-home');
+  const project = join(scratch, 'project');
+
+  mkdirSync(project, { recursive: true });
+  writeFileSync(join(project, 'plan.md'), '# \x1b[31mPlan\x1b[0m\n- [ ] \x1b]8;;https://x\x07link\x1b]8;;\x07\n');
+
+  try {
+    assert.equal(run(process.execPath, [ TS_CLI, '--project', project, 'mode', 'work' ], home).status, 0);
+    const plan = run(process.execPath, [ TS_CLI, '--project', project, 'plan' ], home).stdout.toString('utf8');
+
+    assert.ok(!plan.includes('\x1b'));
+    assert.ok(plan.includes('Plan'));
+    assert.equal(run(process.execPath, [ TS_CLI, '--project', project, 'mode', 'debug' ], home).status, 0);
+    assert.equal(run(process.execPath, [ TS_CLI, '--project', project, 'root-cause', 'bad\x1b[31m' ], home).status, 0);
+    const status = run(process.execPath, [ TS_CLI, '--project', project, 'status' ], home).stdout.toString('utf8');
+
+    assert.ok(!status.includes('\x1b'));
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

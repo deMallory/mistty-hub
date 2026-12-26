@@ -2,32 +2,12 @@
  * Entry: read the event, answer it, print the reply. Nothing else lives here.
  */
 
+import { NODE_FLOOR, nodeFloorMet } from '../_shared/node-floor.ts';
 import { readEvent, writeReply, type RawEvent } from '../_shared/vibe-hook.ts';
 import { Gate } from '../lib/gate.ts';
 import { stateHome } from '../lib/state.ts';
 import { assertNever, type HookEvent } from '../types/hook-event.ts';
 import type { DenyReply } from '../types/deny-reply.ts';
-
-/** The oldest Node the gate runs on; below it the entry denies, never fails open. */
-const NODE_FLOOR = '26.13.1';
-
-/** Whether a Node version meets the floor, compared field by field as numbers. */
-const nodeFloorMet = (version: string): boolean => {
-  const fields = (v: string): number[] => v.replace(/^v/, '').split('.').map(Number);
-  const want = fields(NODE_FLOOR);
-  const got = fields(version);
-
-  for (let index = 0; index < want.length; index += 1) {
-    const expected = want[index] ?? 0;
-    const actual = got[index] ?? 0;
-
-    if (actual !== expected) {
-      return actual > expected;
-    }
-  }
-
-  return true;
-};
 
 /** Narrows the raw event to the union; an unknown name is answered as pre_tool, the gate's subject. */
 const asHookEvent = (raw: RawEvent): HookEvent => {

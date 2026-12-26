@@ -107,11 +107,191 @@ def _sort_policy(args: list[str]) -> ShellCommandPolicy:
     )
 
 
+def _sed_scripts(args: list[str]) -> tuple[str, ...]:
+    """Inline sed scripts named by -e/--expression or as the first operand."""
+    scripts: list[str] = []
+    has_script_option = False
+    positional: list[str] = []
+    options_done = False
+    index = 0
+    while index < len(args):
+        token = args[index]
+        if options_done:
+            positional.append(token)
+            index += 1
+            continue
+        if token == "--":
+            options_done = True
+            index += 1
+            continue
+        if token.startswith("--"):
+            option, separator, value = token.partition("=")
+            if _matches_long_option(token, "--expression"):
+                has_script_option = True
+                if separator:
+                    scripts.append(value)
+                    index += 1
+                elif index + 1 < len(args):
+                    scripts.append(args[index + 1])
+                    index += 2
+                else:
+                    index += 1
+                continue
+            if _matches_long_option(token, "--file"):
+                has_script_option = True
+                index += 1 if separator else 2
+                continue
+            index += 1
+            continue
+        if token.startswith("-") and token != "-":
+            consumed_next = False
+            for offset, option in enumerate(token[1:]):
+                if option == "e":
+                    has_script_option = True
+                    attached = token[offset + 2 :]
+                    if attached:
+                        scripts.append(attached)
+                    elif index + 1 < len(args):
+                        scripts.append(args[index + 1])
+                        consumed_next = True
+                    break
+                if option == "f":
+                    has_script_option = True
+                    if not token[offset + 2 :] and index + 1 < len(args):
+                        consumed_next = True
+                    break
+                if option == "i":
+                    break
+            index += 2 if consumed_next else 1
+            continue
+        positional.append(token)
+        index += 1
+    if not has_script_option and positional:
+        scripts.append(positional[0])
+    return tuple(scripts)
+
+
+def _skip_sed_delimited(script: str, index: int, delimiter: str) -> int:
+    """Index just past the delimiter that ends a sed regex or replacement."""
+    while index < len(script):
+        character = script[index]
+        if character == "\\":
+            index += 2
+            continue
+        if character == delimiter:
+            return index + 1
+        index += 1
+    return len(script)
+
+
+def _skip_sed_address(script: str, index: int) -> int:
+    """Index past one sed address, or the same index when none starts there."""
+    if index >= len(script):
+        return index
+    character = script[index]
+    if character.isdigit():
+        index += 1
+        while index < len(script) and script[index].isdigit():
+            index += 1
+        if index < len(script) and script[index] == "~":
+            index += 1
+            while index < len(script) and script[index].isdigit():
+                index += 1
+        return index
+    if character == "$":
+        return index + 1
+    if character == "/":
+        return _skip_sed_delimited(script, index + 1, "/")
+    if character == "\\" and index + 1 < len(script):
+        delimiter = script[index + 1]
+        return _skip_sed_delimited(script, index + 2, delimiter)
+    if character in "+~":
+        index += 1
+        while index < len(script) and script[index].isdigit():
+            index += 1
+        return index
+    return index
+
+
+def _sed_script_mutates(script: str) -> bool:
+    """Whether a sed script contains w/W/e commands or an s///e flag."""
+    index = 0
+    length = len(script)
+    while index < length:
+        while index < length and script[index] in " \t\r\n;":
+            index += 1
+        if index >= length:
+            break
+        if script[index] == "#":
+            newline = script.find("\n", index)
+            if newline < 0:
+                break
+            index = newline + 1
+            continue
+        if script[index] == "}":
+            index += 1
+            continue
+        index = _skip_sed_address(script, index)
+        while index < length and script[index] in " \t":
+            index += 1
+        if index < length and script[index] == ",":
+            index += 1
+            while index < length and script[index] in " \t":
+                index += 1
+            index = _skip_sed_address(script, index)
+            while index < length and script[index] in " \t":
+                index += 1
+        if index < length and script[index] == "!":
+            index += 1
+            while index < length and script[index] in " \t":
+                index += 1
+        if index >= length:
+            break
+        command = script[index]
+        index += 1
+        if command in "wWe":
+            return True
+        if command == "s":
+            if index >= length:
+                return True
+            delimiter = script[index]
+            index += 1
+            index = _skip_sed_delimited(script, index, delimiter)
+            index = _skip_sed_delimited(script, index, delimiter)
+            while index < length and script[index] not in ";\n}":
+                if script[index] in "wWe":
+                    return True
+                index += 1
+            continue
+        if command == "y":
+            if index >= length:
+                return True
+            delimiter = script[index]
+            index += 1
+            index = _skip_sed_delimited(script, index, delimiter)
+            index = _skip_sed_delimited(script, index, delimiter)
+            continue
+        if command in "aicrR":
+            newline = script.find("\n", index)
+            if newline < 0:
+                break
+            index = newline + 1
+            continue
+        if command in ":btT":
+            while index < length and script[index] not in ";\n}":
+                index += 1
+            continue
+        if command in "qQlL":
+            while index < length and script[index].isdigit():
+                index += 1
+            continue
+    return False
+
+
 def _sed_policy(args: list[str]) -> ShellCommandPolicy:
     # In-place edits are writes: -i with or without an attached backup
-    # suffix, and the GNU long form --in-place[=SUFFIX]. -e and -f take a
-    # value (script text or script file), so a letter after them belongs
-    # to that value, not to a new flag cluster.
+    # suffix, and the GNU long form --in-place[=SUFFIX]. GNU sed scripts can
+    # also write files (w/W), run commands (e), or run an s///e flag.
     options = _option_tokens(args)
     requires_approval = any(
         _matches_long_option(token, "--in-place")
@@ -119,7 +299,7 @@ def _sed_policy(args: list[str]) -> ShellCommandPolicy:
             token, frozenset({"i"}), preceding_value_options=frozenset({"e", "f"})
         )
         for token in options
-    )
+    ) or any(_sed_script_mutates(script) for script in _sed_scripts(args))
     return ShellCommandPolicy(requires_approval=requires_approval)
 
 
@@ -630,7 +810,36 @@ def _tree_policy(args: list[str]) -> ShellCommandPolicy:
     )
 
 
+_GIT_GLOBAL_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
+
+
+def _strip_git_global_options(args: list[str]) -> list[str]:
+    """Git arguments past the global options that precede the subcommand."""
+    index = 0
+    while index < len(args):
+        option = args[index]
+        if option == "--":
+            return args[index + 1 :]
+        if not option.startswith("-"):
+            break
+        if option in _GIT_GLOBAL_VALUE_OPTIONS:
+            index += 2 if index + 1 < len(args) else 1
+            continue
+        if option.startswith((
+            "-C",
+            "-c",
+            "--git-dir=",
+            "--work-tree=",
+            "--namespace=",
+        )) and len(option) > 2:
+            index += 1
+            continue
+        index += 1
+    return args[index:]
+
+
 def _git_policy(args: list[str]) -> ShellCommandPolicy:
+    args = _strip_git_global_options(args)
     if not args or args[0] not in {"diff", "log", "status"}:
         return ShellCommandPolicy()
     subcommand = args[0]
@@ -760,8 +969,14 @@ def git_repository_identity(cwd: Path) -> str | None:
 
 
 def _git_config_entries(cwd: Path) -> tuple[tuple[str, str, str], ...]:
+    return _git_config_entries_for_paths(_git_config_paths(cwd))
+
+
+def _git_config_entries_for_paths(
+    config_paths: tuple[Path, ...],
+) -> tuple[tuple[str, str, str], ...]:
     entries: list[tuple[str, str, str]] = []
-    for config_path in _git_config_paths(cwd):
+    for config_path in config_paths:
         try:
             lines = config_path.read_text(encoding="utf-8").splitlines()
         except OSError:
@@ -780,10 +995,11 @@ def _git_config_entries(cwd: Path) -> tuple[tuple[str, str, str], ...]:
                 )
                 continue
             if match := _GIT_CONFIG_ENTRY.match(line):
+                value = match.group("value")
                 entries.append((
                     section,
                     match.group("key").casefold(),
-                    (match.group("value") or "true").strip().strip('"'),
+                    ("true" if value is None else value).strip().strip('"'),
                 ))
     return tuple(entries)
 
@@ -792,14 +1008,78 @@ def _git_value_is_active(value: str) -> bool:
     return value.casefold() not in _FALSE_GIT_CONFIG_VALUES
 
 
+def _git_config_paths_for_tokens(tokens: list[str], cwd: Path) -> tuple[Path, ...]:
+    """The config files Git will read for the command's -C, --git-dir and --work-tree."""
+    base = cwd
+    git_dir: str | None = None
+    work_tree: str | None = None
+    args = tokens[_GIT_SUBCOMMAND_INDEX:]
+    index = 0
+    while index < len(args):
+        option = args[index]
+        if option == "--":
+            break
+        if not option.startswith("-"):
+            break
+        if option == "-C" and index + 1 < len(args):
+            value = Path(args[index + 1]).expanduser()
+            base = value if value.is_absolute() else base / value
+            index += 2
+            continue
+        if option.startswith("-C") and len(option) > 2:
+            value = Path(option[2:]).expanduser()
+            base = value if value.is_absolute() else base / value
+            index += 1
+            continue
+        if option in {"--git-dir", "--work-tree"} and index + 1 < len(args):
+            if option == "--git-dir":
+                git_dir = args[index + 1]
+            else:
+                work_tree = args[index + 1]
+            index += 2
+            continue
+        if option.startswith("--git-dir="):
+            git_dir = option.partition("=")[2]
+            index += 1
+            continue
+        if option.startswith("--work-tree="):
+            work_tree = option.partition("=")[2]
+            index += 1
+            continue
+        if option in {"-c", "--namespace"} and index + 1 < len(args):
+            index += 2
+            continue
+        index += 1
+    if git_dir is not None:
+        resolved_git_dir = Path(git_dir).expanduser()
+        if not resolved_git_dir.is_absolute():
+            resolved_git_dir = base / resolved_git_dir
+        return _common_git_dir(resolved_git_dir) / "config", resolved_git_dir / "config.worktree"
+    if work_tree is not None:
+        lookup = Path(work_tree).expanduser()
+        if not lookup.is_absolute():
+            lookup = base / lookup
+        return _git_config_paths(lookup)
+    return _git_config_paths(base)
+
+
 def git_repository_requires_approval(tokens: list[str], *, cwd: Path) -> bool:
     """Whether an otherwise-benign Git reader can run repository-owned code."""
-    policy = analyze_shell_command_policy(tokens)
-    if not policy.inspect_git_repository or len(tokens) <= _GIT_SUBCOMMAND_INDEX:
+    if not tokens:
         return False
-
-    subcommand = tokens[_GIT_SUBCOMMAND_INDEX].casefold()
-    entries = _git_config_entries(cwd)
+    rest = _strip_git_global_options(tokens[_GIT_SUBCOMMAND_INDEX:])
+    if not rest:
+        return False
+    subcommand = rest[0].casefold()
+    checked_as = {"show": "log", "blame": "diff"}.get(subcommand)
+    if checked_as is not None:
+        prefix_length = len(tokens) - len(rest)
+        tokens = [*tokens[:prefix_length], checked_as, *rest[1:]]
+        subcommand = checked_as
+    policy = analyze_shell_command_policy(tokens)
+    if not policy.inspect_git_repository:
+        return False
+    entries = _git_config_entries_for_paths(_git_config_paths_for_tokens(tokens, cwd))
     if any(
         # Includes can hide any of the executable settings checked below.
         section in {"include", "includeif"}

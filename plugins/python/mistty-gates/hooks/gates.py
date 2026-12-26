@@ -19,6 +19,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import sys
 import tempfile
 import time
@@ -38,7 +40,9 @@ from edit_detect import (  # noqa: E402 - hooks run as scripts after the sys.pat
     commit_marker_refusal,
     is_mutation,
     is_test_path,
-    shared_class,
+    shared_classes,
+    shell_words,
+    split_shell,
     touches_secret,
 )
 
@@ -368,53 +372,94 @@ def lease_path(project: Path) -> Path:
     return path.with_name(path.stem + ".yes.json")
 
 
-def grant_lease(project: Path, cls: str) -> Path:
-    """Write the user's yes for one class, replacing any earlier one.
+def _lease_entries(project: Path) -> list[dict[str, object]]:
+    """Live lease entries from the project's lease file, old or new format."""
+    try:
+        raw = json.loads(lease_path(project).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if isinstance(raw, dict) and isinstance(raw.get("leases"), list):
+        items = raw["leases"]
+    elif isinstance(raw, dict) and "class" in raw:
+        items = [raw]
+    else:
+        return []
+    now = time.time()
+    entries: list[dict[str, object]] = []
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("class"), str):
+            continue
+        created = item.get("created")
+        if not isinstance(created, (int, float)) or isinstance(created, bool):
+            continue
+        if now - created <= LEASE_SECONDS:
+            entries.append({"class": item["class"], "created": created})
+    return entries
 
-    One file per project, so a second yes never covers two classes. Write then
-    rename, so a hook never reads half a file.
-    """
+
+def _write_lease_entries(project: Path, entries: list[dict[str, object]]) -> None:
     path = lease_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"project": str(project), "class": cls, "created": time.time()}
+    if len(entries) == 1:
+        entry = entries[0]
+        payload: dict[str, object] = {
+            "project": str(project),
+            "class": entry["class"],
+            "created": entry["created"],
+        }
+    else:
+        payload = {"project": str(project), "leases": entries}
     with tempfile.NamedTemporaryFile(
         "w", dir=path.parent, suffix=".tmp", delete=False, encoding="utf-8"
     ) as handle:
         json.dump(payload, handle, indent=2)
     os.replace(handle.name, path)
-    return path
+
+
+def grant_lease(project: Path, cls: str) -> Path:
+    """Write the user's yes for one class, keeping other live yeses.
+
+    Leases share one file per project, so several yeses can stand together and
+    a compound command needs one for every shared class it reaches. Write then
+    rename, so a hook never reads half a file.
+    """
+    entries = [entry for entry in _lease_entries(project) if entry["class"] != cls]
+    entries.append({"class": cls, "created": time.time()})
+    _write_lease_entries(project, entries)
+    return lease_path(project)
 
 
 def leased(folder: Path, cls: str) -> bool:
     """Whether a live, unused yes for this class stands at the lease path."""
+    return any(entry["class"] == cls for entry in _lease_entries(project_key(folder)))
+
+
+def consume_leases(folder: Path, classes: Sequence[str]) -> bool:
+    """Take every named lease for one call, or none of them."""
     project = project_key(folder)
-    try:
-        raw = json.loads(lease_path(project).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    entries = _lease_entries(project)
+    wanted = list(dict.fromkeys(classes))
+    live_classes = {entry["class"] for entry in entries}
+    if any(cls not in live_classes for cls in wanted):
         return False
-    if not isinstance(raw, dict) or raw.get("class") != cls:
-        return False
-    created = raw.get("created")
-    if not isinstance(created, (int, float)) or isinstance(created, bool):
-        return False
-    return time.time() - created <= LEASE_SECONDS
-
-
-def consume_lease(folder: Path, cls: str) -> bool:
-    """Take the lease for one call: True for the call that renamed it.
-
-    One rename, so exactly one of two racing calls is released. The `.used` file
-    stays behind and never reads as a lease.
-    """
-    project = project_key(folder)
-    if not leased(project, cls):
-        return False
+    remaining = [entry for entry in entries if entry["class"] not in wanted]
     path = lease_path(project)
+    if not remaining:
+        try:
+            os.replace(path, path.with_name(path.name + ".used"))
+        except OSError:
+            return False
+        return True
     try:
-        os.replace(path, path.with_name(path.name + ".used"))
+        _write_lease_entries(project, remaining)
     except OSError:
         return False
     return True
+
+
+def consume_lease(folder: Path, cls: str) -> bool:
+    """Take the lease for one call: True for the call that consumed it."""
+    return consume_leases(folder, [cls])
 
 
 def gate_open(gate: On, wanted: str) -> bool:
@@ -464,6 +509,22 @@ def blocks(state: State) -> str | None:
     return description
 
 
+_ANSI_ESCAPE = re.compile(
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)"
+    r"|[PX^_][^\x1b]*\x1b\\|[@-_])"
+)
+
+
+def sanitize_text(text: str) -> str:
+    """Strip terminal escape sequences and control characters, keeping newlines and tabs."""
+    cleaned = _ANSI_ESCAPE.sub("", text)
+    return "".join(
+        character
+        for character in cleaned
+        if character in "\n\t" or (ord(character) >= 32 and ord(character) != 127)
+    )
+
+
 def status_text(state: State | None) -> str:
     if state is None:
         return "Gate: off (no mode set for this folder)"
@@ -475,7 +536,7 @@ def status_text(state: State | None) -> str:
     if state.root_cause:
         lines.append(f"Root cause: {state.root_cause}")
     lines.append(f"Refuses: {blocks(state) or 'nothing'}")
-    return "\n".join(lines)
+    return sanitize_text("\n".join(lines))
 
 
 def approve_command(gate: str | None = None) -> str:
@@ -516,11 +577,17 @@ def refused(state: State | None, call: ToolCall) -> Refusal | None:
 
 
 def _shared_refusal(state: State, call: ToolCall) -> Refusal | None:
-    """The shared class the call reaches, unless the user's live yes releases it."""
-    shared = shared_class(call)
-    if shared is None or consume_lease(Path(state.project), shared):
+    """The shared classes the call reaches, unless live yeses release all of them."""
+    classes = shared_classes(call)
+    if not classes:
         return None
-    return Refusal(Reason.SHARED, shared=shared)
+    project = Path(state.project)
+    missing = next((cls for cls in classes if not leased(project, cls)), None)
+    if missing is not None:
+        return Refusal(Reason.SHARED, shared=missing)
+    if consume_leases(project, classes):
+        return None
+    return Refusal(Reason.SHARED, shared=classes[0])
 
 
 def refusal_text(refusal: Refusal) -> str:
@@ -629,20 +696,171 @@ def _only_test_paths(call: ToolCall) -> bool:
 def _all_plan_paths(call: ToolCall, state: State) -> bool:
     if not call.paths:
         return False
-    project = Path(state.project)
-    plan_files = {project_key(project / name) for name in PLAN_FILES}
+    project = Path(os.path.realpath(state.project))
+    plan_files = {project / name for name in PLAN_FILES}
     return all(
-        project_key(path) in plan_files
-        or any(all_under((path,), project / folder) for folder in PLAN_DIRS)
+        (resolved := project_key(path)) in plan_files
+        or any(all_under((resolved,), project / folder) for folder in PLAN_DIRS)
         for path in call.paths
     )
 
 
+_GUARDED_NAMES = frozenset({CLI, "approve", f"{CLI}.py", f"{CLI}.ts"})
+_WRAPPERS = frozenset({"env", "command", "exec", "nohup", "sudo", "time", "xargs"})
+_OPTION_VALUES = frozenset({"u", "unset", "g", "group", "p", "prompt", "C", "chdir", "I", "n"})
+_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
+
+
+def _expand_guarded_word(word: str) -> str:
+    home = os.environ.get("HOME") or str(Path.home())
+    vibe = os.environ.get("VIBE_HOME") or str(Path(home) / ".vibe")
+    expanded = word.replace("${VIBE_HOME}", vibe).replace("$VIBE_HOME", vibe)
+    expanded = expanded.replace("${HOME}", home).replace("$HOME", home)
+    if expanded.startswith("~"):
+        expanded = os.path.expanduser(expanded)
+    return expanded
+
+
+def _basename(word: str) -> str:
+    return word.replace("\\", "/").rsplit("/", 1)[-1]
+
+
+def _guarded_basename(name: str) -> bool:
+    base = name.casefold()
+    if base in _GUARDED_NAMES:
+        return True
+    if base.startswith(CLI):
+        return True
+    return base.startswith("mistty-g") and any(mark in base for mark in "*?[")
+
+
+def _executable_is_guarded(tokens: list[str]) -> bool:
+    rest = list(tokens)
+    while rest:
+        while rest and _ASSIGNMENT.match(rest[0]):
+            rest = rest[1:]
+        if not rest:
+            return False
+        name = _basename(rest[0])
+        if _guarded_basename(name):
+            return True
+        if name.casefold() not in _WRAPPERS:
+            return False
+        rest = rest[1:]
+        while rest and rest[0].startswith("-"):
+            option = rest.pop(0).lstrip("-")
+            if option in _OPTION_VALUES and rest:
+                rest = rest[1:]
+    return False
+
+
+def _command_words(command: str) -> list[str]:
+    try:
+        return shell_words(command)
+    except ValueError:
+        return command.split()
+
+
+def _command_mentions_state_path(command: str, cwd: Path) -> bool:
+    words = _command_words(command)
+    possible_cwds = {cwd}
+    parts, _reasons = split_shell(command)
+    if parts is not None:
+        for part in parts:
+            try:
+                tokens = shlex.split(part)
+            except ValueError:
+                continue
+            if not tokens:
+                continue
+            index = 0
+            while index < len(tokens) and _ASSIGNMENT.match(tokens[index]):
+                index += 1
+            if index >= len(tokens):
+                continue
+            program = _basename(tokens[index]).casefold()
+            if program in {"cd", "pushd", "chdir"}:
+                for token in tokens[index + 1 :]:
+                    if token.startswith("-"):
+                        continue
+                    expanded = _expand_guarded_word(token)
+                    target = Path(expanded)
+                    next_cwds: set[Path] = set()
+                    for base in possible_cwds:
+                        candidate = target if target.is_absolute() else base / target
+                        next_cwds.add(Path(os.path.realpath(candidate)))
+                    if next_cwds:
+                        possible_cwds |= next_cwds
+                    break
+    for word in words:
+        if "mistty-hub/gates" in word.replace("\\", "/"):
+            return True
+        candidates = [word, *_inner_words(command, word)]
+        for candidate in candidates:
+            expanded = _expand_guarded_word(candidate)
+            if "/" in expanded or "\\" in expanded or expanded.startswith("."):
+                if _guarded_basename(_basename(expanded)):
+                    return True
+            if expanded.startswith("-") or not expanded:
+                continue
+            path = Path(expanded)
+            for base in possible_cwds:
+                candidate_path = path if path.is_absolute() else base / path
+                try:
+                    if all_under((candidate_path,), state_dir()):
+                        return True
+                except OSError:
+                    continue
+    return False
+
+
+def _inner_words(command: str, word: str) -> list[str]:
+    if not any(separator in word for separator in " \t\n"):
+        return []
+    parts, _reasons = split_shell(command)
+    if parts is None:
+        return word.split()
+    programs: set[str] = set()
+    for part in parts:
+        try:
+            tokens = shlex.split(part)
+        except ValueError:
+            continue
+        if tokens:
+            programs.add(_basename(tokens[0]).casefold())
+    if programs & {"sed", "sh", "bash", "zsh", "dash", "ksh", "node", "python", "python3"}:
+        return word.split()
+    return []
+
+
 def _names_guarded_state(call: ToolCall) -> bool:
-    if call.command is not None and any(word in call.command for word in _GUARDED_WORDS):
-        return True
-    if call.command is not None and call.command.split()[:1] == ["approve"]:
-        # The approve shim forwards to this CLI: an agent call of it is a gate
-        # change by another name, so it is guarded on the command's first word.
-        return True
+    if call.command is not None:
+        command = call.command
+        if any(word in command for word in _GUARDED_WORDS):
+            return True
+        if _command_mentions_state_path(command, call.shell_cwd):
+            return True
+        parts, _reasons = split_shell(command)
+        if parts is None:
+            try:
+                parts = [command]
+            except ValueError:
+                parts = []
+        for part in parts:
+            try:
+                tokens = shlex.split(part)
+            except ValueError:
+                continue
+            if _executable_is_guarded(tokens):
+                return True
+        try:
+            words = shell_words(command)
+        except ValueError:
+            words = command.split()
+        for word in words:
+            expanded = _expand_guarded_word(word)
+            if ("/" in expanded or "\\" in expanded or expanded.startswith(".")) and _guarded_basename(_basename(expanded)):
+                return True
+            if any(_guarded_basename(_basename(inner)) for inner in _inner_words(command, word)):
+                return True
     return any(all_under((path,), state_dir()) for path in call.paths)

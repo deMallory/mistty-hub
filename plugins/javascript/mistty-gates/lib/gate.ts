@@ -11,6 +11,7 @@ import {
   isTestPath,
   readCall,
   sharedClass,
+  sharedClasses,
   touchesSecret,
 } from '../_shared/edit-detect.ts';
 import { sharedRefusalText } from '../constants/wordings.ts';
@@ -31,6 +32,9 @@ import type { HookEvent } from '../types/hook-event.ts';
 export interface SharedDeps {
   classOf: (call: ToolCall) => string | null;
   consumeLease: (folder: string, cls: string) => boolean;
+  classesOf?: (call: ToolCall) => readonly string[];
+  consumeLeases?: (folder: string, classes: readonly string[]) => boolean;
+  leased?: (folder: string, cls: string) => boolean;
 }
 
 /**
@@ -62,13 +66,37 @@ export const sharedDenial = (state: GateState | null, call: ToolCall, deps: Shar
     return null;
   }
 
-  const cls = deps.classOf(call);
+  const classes = undefined !== deps.classesOf
+    ? [ ...deps.classesOf(call) ]
+    : (() => {
+      const cls = deps.classOf(call);
 
-  if (null === cls || deps.consumeLease(state.project, cls)) {
-    return null;
+      return null === cls ? [] : [ cls ];
+    })();
+
+  if (0 === classes.length) {return null}
+
+  if (1 === classes.length) {
+    const cls = classes[0] as string;
+
+    return deps.consumeLease(state.project, cls) ? null : sharedRefusalText(cls);
   }
 
-  return sharedRefusalText(cls);
+  if (undefined !== deps.leased) {
+    const missing = classes.find(cls => !deps.leased?.(state.project, cls));
+
+    if (undefined !== missing) {return sharedRefusalText(missing)}
+  }
+
+  if (undefined !== deps.consumeLeases) {
+    return deps.consumeLeases(state.project, classes) ? null : sharedRefusalText(classes[0] as string);
+  }
+
+  for (const cls of classes) {
+    if (!deps.consumeLease(state.project, cls)) {return sharedRefusalText(cls)}
+  }
+
+  return null;
 };
 
 /**
@@ -93,7 +121,13 @@ export class Gate {
     return {
       readCall,
       gates: { isMutation, touchesSecret, commitMarkerRefusal, isTestPath, allUnder, store },
-      shared: { classOf: sharedClass, consumeLease: (folder, cls) => store.consumeLease(folder, cls) },
+      shared: {
+        classOf: sharedClass,
+        classesOf: sharedClasses,
+        consumeLease: (folder, cls) => store.consumeLease(folder, cls),
+        consumeLeases: (folder, classes) => store.consumeLeases(folder, classes),
+        leased: (folder, cls) => store.leased(folder, cls),
+      },
     };
   }
 

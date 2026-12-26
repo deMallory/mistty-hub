@@ -145,16 +145,257 @@ const sortPolicy = (args: readonly string[]): ShellCommandPolicy => {
   });
 };
 
+/** Inline sed scripts named by -e/--expression or as the first operand. */
+const sedScripts = (args: readonly string[]): string[] => {
+  const scripts: string[] = [];
+  const positional: string[] = [];
+  let hasScriptOption = false;
+  let optionsDone = false;
+  let index = 0;
+  while (index < args.length) {
+    const token = args[index] as string;
+
+    if (optionsDone) {
+      positional.push(token);
+      index += 1;
+      continue;
+    }
+
+    if ('--' === token) {
+      optionsDone = true;
+      index += 1;
+      continue;
+    }
+
+    if (token.startsWith('--')) {
+      const [ , separator, value ] = partition(token, '=');
+
+      if (matchesLongOption(token, '--expression')) {
+        hasScriptOption = true;
+
+        if ('' !== separator) {
+          scripts.push(value);
+          index += 1;
+        } else if (index + 1 < args.length) {
+          scripts.push(args[index + 1] as string);
+          index += 2;
+        } else {
+          index += 1;
+        }
+        continue;
+      }
+
+      if (matchesLongOption(token, '--file')) {
+        hasScriptOption = true;
+        index += '' === separator ? 2 : 1;
+        continue;
+      }
+      index += 1;
+      continue;
+    }
+
+    if (token.startsWith('-') && '-' !== token) {
+      let consumedNext = false;
+      const chars = [ ...token.slice(1) ];
+
+      for (let offset = 0; offset < chars.length; offset += 1) {
+        const option = chars[offset] as string;
+
+        if ('e' === option) {
+          hasScriptOption = true;
+          const attached = token.slice(offset + 2);
+
+          if ('' !== attached) {
+            scripts.push(attached);
+          } else if (index + 1 < args.length) {
+            scripts.push(args[index + 1] as string);
+            consumedNext = true;
+          }
+          break;
+        }
+
+        if ('f' === option) {
+          hasScriptOption = true;
+
+          if ('' === token.slice(offset + 2) && index + 1 < args.length) {
+            consumedNext = true;
+          }
+          break;
+        }
+
+        if ('i' === option) {break}
+      }
+      index += consumedNext ? 2 : 1;
+      continue;
+    }
+    positional.push(token);
+    index += 1;
+  }
+
+  if (!hasScriptOption && 0 < positional.length) {
+    scripts.push(positional[0] as string);
+  }
+
+  return scripts;
+};
+
+/** Index just past the delimiter that ends a sed regex or replacement. */
+const skipSedDelimited = (script: string, start: number, delimiter: string): number => {
+  let index = start;
+
+  while (index < script.length) {
+    const character = script[index] as string;
+
+    if ('\\' === character) {
+      index += 2;
+      continue;
+    }
+
+    if (character === delimiter) {return index + 1}
+    index += 1;
+  }
+
+  return script.length;
+};
+
+/** Index past one sed address, or the same index when none starts there. */
+const skipSedAddress = (script: string, start: number): number => {
+  let index = start;
+
+  if (index >= script.length) {return index}
+  const character = script[index] as string;
+
+  if (isDigit(character)) {
+    index += 1;
+    while (index < script.length && isDigit(script[index] as string)) {index += 1}
+
+    if (index < script.length && '~' === script[index]) {
+      index += 1;
+      while (index < script.length && isDigit(script[index] as string)) {index += 1}
+    }
+
+    return index;
+  }
+
+  if ('$' === character) {return index + 1}
+
+  if ('/' === character) {return skipSedDelimited(script, index + 1, '/')}
+
+  if ('\\' === character && index + 1 < script.length) {
+    const delimiter = script[index + 1] as string;
+
+    return skipSedDelimited(script, index + 2, delimiter);
+  }
+
+  if ('+' === character || '~' === character) {
+    index += 1;
+    while (index < script.length && isDigit(script[index] as string)) {index += 1}
+
+    return index;
+  }
+
+  return index;
+};
+
+/** Whether a sed script contains w/W/e commands or an s///e flag. */
+const sedScriptMutates = (script: string): boolean => {
+  let index = 0;
+  const length = script.length;
+
+  while (index < length) {
+    while (index < length && ' \t\r\n;'.includes(script[index] as string)) {index += 1}
+
+    if (index >= length) {break}
+
+    if ('#' === script[index]) {
+      const newline = script.indexOf('\n', index);
+
+      if (0 > newline) {break}
+      index = newline + 1;
+      continue;
+    }
+
+    if ('}' === script[index]) {
+      index += 1;
+      continue;
+    }
+    index = skipSedAddress(script, index);
+    while (index < length && (' ' === script[index] || '\t' === script[index])) {index += 1}
+
+    if (index < length && ',' === script[index]) {
+      index += 1;
+      while (index < length && (' ' === script[index] || '\t' === script[index])) {index += 1}
+      index = skipSedAddress(script, index);
+      while (index < length && (' ' === script[index] || '\t' === script[index])) {index += 1}
+    }
+
+    if (index < length && '!' === script[index]) {
+      index += 1;
+      while (index < length && (' ' === script[index] || '\t' === script[index])) {index += 1}
+    }
+
+    if (index >= length) {break}
+    const command = script[index] as string;
+
+    index += 1;
+
+    if ('w' === command || 'W' === command || 'e' === command) {return true}
+
+    if ('s' === command) {
+      if (index >= length) {return true}
+      const delimiter = script[index] as string;
+
+      index += 1;
+      index = skipSedDelimited(script, index, delimiter);
+      index = skipSedDelimited(script, index, delimiter);
+      while (index < length && !';\n}'.includes(script[index] as string)) {
+        if ('w' === script[index] || 'W' === script[index] || 'e' === script[index]) {return true}
+        index += 1;
+      }
+      continue;
+    }
+
+    if ('y' === command) {
+      if (index >= length) {return true}
+      const delimiter = script[index] as string;
+
+      index += 1;
+      index = skipSedDelimited(script, index, delimiter);
+      index = skipSedDelimited(script, index, delimiter);
+      continue;
+    }
+
+    if ('aicrR'.includes(command)) {
+      const newline = script.indexOf('\n', index);
+
+      if (0 > newline) {break}
+      index = newline + 1;
+      continue;
+    }
+
+    if (':btT'.includes(command)) {
+      while (index < length && !';\n}'.includes(script[index] as string)) {index += 1}
+      continue;
+    }
+
+    if ('qQlL'.includes(command)) {
+      while (index < length && isDigit(script[index] as string)) {index += 1}
+    }
+  }
+
+  return false;
+};
+
 const sedPolicy = (args: readonly string[]): ShellCommandPolicy => {
   // In-place edits are writes: -i with or without an attached backup suffix,
-  // and the GNU long form --in-place[=SUFFIX]. -e and -f take a value (script
-  // text or script file), so a letter after them belongs to that value.
+  // and the GNU long form --in-place[=SUFFIX]. GNU sed scripts can also write
+  // files (w/W), run commands (e), or run an s///e flag.
   const options = optionTokens(args);
   const requiresApproval = options.some(
     token =>
       matchesLongOption(token, '--in-place') ||
       containsShortOption(token, new Set([ 'i' ]), new Set([ 'e', 'f' ])),
-  );
+  ) || sedScripts(args).some(sedScriptMutates);
 
   return policy({ requiresApproval });
 };
@@ -609,7 +850,45 @@ const treePolicy = (args: readonly string[]): ShellCommandPolicy => {
   });
 };
 
+const GIT_GLOBAL_VALUE_OPTIONS = new Set([ '-C', '-c', '--git-dir', '--work-tree', '--namespace' ]);
+
+/** Git arguments past the global options that precede the subcommand. */
+const stripGitGlobalOptions = (args: readonly string[]): string[] => {
+  let index = 0;
+  while (index < args.length) {
+    const option = args[index] as string;
+
+    if ('--' === option) {return args.slice(index + 1)}
+
+    if (!option.startsWith('-')) {break}
+
+    if (GIT_GLOBAL_VALUE_OPTIONS.has(option)) {
+      index += index + 1 < args.length ? 2 : 1;
+      continue;
+    }
+
+    if (
+      2 < option.length
+      && (
+        option.startsWith('-C')
+        || option.startsWith('-c')
+        || option.startsWith('--git-dir=')
+        || option.startsWith('--work-tree=')
+        || option.startsWith('--namespace=')
+      )
+    ) {
+      index += 1;
+      continue;
+    }
+    index += 1;
+  }
+
+  return args.slice(index);
+};
+
 const gitPolicy = (args: readonly string[]): ShellCommandPolicy => {
+  args = stripGitGlobalOptions(args);
+
   if (0 === args.length || ![ 'diff', 'log', 'status' ].includes(args[0] as string)) {return policy()}
   const subcommand = args[0] as string;
   const subcommandArgs = args.slice(1);
@@ -770,10 +1049,10 @@ interface GitConfigEntry {
   readonly value: string;
 }
 
-const gitConfigEntries = (cwd: string): GitConfigEntry[] => {
+const gitConfigEntriesForPaths = (configPaths: readonly string[]): GitConfigEntry[] => {
   const entries: GitConfigEntry[] = [];
 
-  for (const configPath of gitConfigPaths(cwd)) {
+  for (const configPath of configPaths) {
     const text = readText(configPath);
 
     if (null === text) {continue}
@@ -808,12 +1087,93 @@ const gitConfigEntries = (cwd: string): GitConfigEntry[] => {
 const gitValueIsActive = (value: string): boolean => !FALSE_GIT_CONFIG_VALUES.has(value.toLowerCase());
 
 /** Whether an otherwise-benign Git reader can run repository-owned code. */
-export const gitRepositoryRequiresApproval = (tokens: readonly string[], cwd: string): boolean => {
+/** The config files Git reads for the command's -C, --git-dir and --work-tree. */
+const gitConfigPathsForTokens = (tokens: readonly string[], cwd: string): string[] => {
+  let base = cwd;
+  let gitDir: string | null = null;
+  let workTree: string | null = null;
+  const args = tokens.slice(GIT_SUBCOMMAND_INDEX);
+  let index = 0;
+  while (index < args.length) {
+    const option = args[index] as string;
+
+    if ('--' === option || !option.startsWith('-')) {break}
+
+    if ('-C' === option && index + 1 < args.length) {
+      base = path.resolve(base, (args[index + 1] as string).replace(/^~(?=$|\/)/, os.homedir()));
+      index += 2;
+      continue;
+    }
+
+    if (option.startsWith('-C') && 2 < option.length) {
+      base = path.resolve(base, option.slice(2).replace(/^~(?=$|\/)/, os.homedir()));
+      index += 1;
+      continue;
+    }
+
+    if (('--git-dir' === option || '--work-tree' === option) && index + 1 < args.length) {
+      if ('--git-dir' === option) {gitDir = args[index + 1] as string} else {workTree = args[index + 1] as string}
+      index += 2;
+      continue;
+    }
+
+    if (option.startsWith('--git-dir=')) {
+      gitDir = option.slice('--git-dir='.length);
+      index += 1;
+      continue;
+    }
+
+    if (option.startsWith('--work-tree=')) {
+      workTree = option.slice('--work-tree='.length);
+      index += 1;
+      continue;
+    }
+
+    if (('-c' === option || '--namespace' === option) && index + 1 < args.length) {
+      index += 2;
+      continue;
+    }
+    index += 1;
+  }
+
+  if (null !== gitDir) {
+    const resolvedGitDir = path.resolve(base, gitDir.replace(/^~(?=$|\/)/, os.homedir()));
+
+    return [ path.join(commonGitDir(resolvedGitDir), 'config'), path.join(resolvedGitDir, 'config.worktree') ];
+  }
+
+  if (null !== workTree) {
+    return gitConfigPaths(path.resolve(base, workTree.replace(/^~(?=$|\/)/, os.homedir())));
+  }
+
+  return gitConfigPaths(base);
+};
+
+export const gitRepositoryRequiresApproval = (rawTokens: readonly string[], cwd: string): boolean => {
+  if (0 === rawTokens.length) {return false}
+  const rest = stripGitGlobalOptions(rawTokens.slice(GIT_SUBCOMMAND_INDEX));
+
+  if (0 === rest.length) {return false}
+  let subcommand = (rest[0] as string).toLowerCase();
+  let checkedAs: string | null = null;
+
+  if ('show' === subcommand) {
+    checkedAs = 'log';
+  } else if ('blame' === subcommand) {
+    checkedAs = 'diff';
+  }
+  let tokens = rawTokens;
+
+  if (null !== checkedAs) {
+    const prefixLength = rawTokens.length - rest.length;
+
+    tokens = [ ...rawTokens.slice(0, prefixLength), checkedAs, ...rest.slice(1) ];
+    subcommand = checkedAs;
+  }
   const fullPolicy = analyzeShellCommandPolicy(tokens);
 
-  if (!fullPolicy.inspectGitRepository || tokens.length <= GIT_SUBCOMMAND_INDEX) {return false}
-  const subcommand = (tokens[GIT_SUBCOMMAND_INDEX] as string).toLowerCase();
-  const entries = gitConfigEntries(cwd);
+  if (!fullPolicy.inspectGitRepository) {return false}
+  const entries = gitConfigEntriesForPaths(gitConfigPathsForTokens(tokens, cwd));
 
   if (
     entries.some(

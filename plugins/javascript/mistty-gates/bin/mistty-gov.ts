@@ -20,7 +20,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { SHARED_CLASSES } from '../_shared/edit-detect.ts';
 import { CLI } from '../constants/cli.ts';
 import { GATES, MODES, MODE_GATES } from '../constants/modes.ts';
-import { statusText } from '../lib/gates.ts';
+import { sanitizeText, statusText } from '../lib/gates.ts';
 import {
   approvedOf,
   decodeGate,
@@ -40,7 +40,7 @@ interface Args {
 }
 
 const USAGE = `usage: ${CLI} [--project <folder>] <mode <name> | approve [gate...] | yes <class>`
-  + ' | root-cause <text...> | status | off>';
+  + ' | plan | root-cause <text...> | status | off>';
 
 /** The plan file names the plan verb reads, in the order it tries them. */
 const PLAN_FILES = [ 'plan.md', 'PLAN.md' ];
@@ -71,9 +71,9 @@ const planLine = (project: string): string => {
   const lines = readFileSync(file, 'utf8').replace(/\s+$/, '').split('\n');
   const open = lines.filter(line => line.trimStart().startsWith('- [ ]')).length;
   const total = lines.filter(line => line.trimStart().startsWith('- [')).length;
-  const title = lines.find(line => line.startsWith('# '))?.slice(2).trim() ?? basename(file);
+  const title = sanitizeText(lines.find(line => line.startsWith('# '))?.slice(2).trim() ?? basename(file));
 
-  return `\nPlan: ${title} (${open} of ${total} open)`;
+  return sanitizeText(`\nPlan: ${title} (${open} of ${total} open)`);
 };
 
 /** The plan verb's text: the file's lines under one header naming the plan gate. */
@@ -93,7 +93,7 @@ const planText = (project: string, state: GateState | null): string => {
     gate = 'open';
   }
 
-  return `Plan (${basename(file)}, gate plan: ${gate})\n\n${lines.join('\n')}\n\n${open} of ${total} boxes open.`;
+  return sanitizeText(`Plan (${basename(file)}, gate plan: ${gate})\n\n${lines.join('\n')}\n\n${open} of ${total} boxes open.`);
 };
 
 /** Parses argv: --project <folder> anywhere, then the verb and its words. */
