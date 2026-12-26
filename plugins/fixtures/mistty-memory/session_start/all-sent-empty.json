@@ -1,0 +1,19 @@
+{
+  "target": "session-start",
+  "input": {
+    "hook_event_name": "session_start",
+    "session_id": "s1",
+    "parent_session_id": null,
+    "cwd": "@REPO@",
+    "source": "resume"
+  },
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/records.jsonl": "@state/record-release-notes.jsonl",
+    "mistty-hub/memory/sessions/s1.json": "@state/sent-s1.json"
+  },
+  "expect": {
+    "exit_code": 0,
+    "reply": null,
+    "files": { "mistty-hub/memory/sessions/s1.json": "@state/sent-s1.json" }
+  }
+}
