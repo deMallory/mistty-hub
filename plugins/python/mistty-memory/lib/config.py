@@ -17,6 +17,9 @@ store. dedup_judge defaults to "off"; "shadow" enables the Stage 3B dedup
 residue judge, which logs pair verdicts to shadow.jsonl and never changes the
 store. prose_judge defaults to "off"; "shadow" enables the Stage 3C prose rule
 judge, which logs rule verdicts to shadow.jsonl and never changes the store.
+curator defaults to "off"; "shadow" logs deterministic merge/expire proposals
+and a Batch API contested-pair digest to shadow.jsonl, while "active" applies
+those proposals (never deletes) after the dry-run gate.
 """
 
 from __future__ import annotations
@@ -30,15 +33,17 @@ from typing import Any
 from memory_store import memory_root
 
 CONFIG_FILE = "config.json"
-MODEL_TASKS = ("triage", "capture", "dedup", "prose")
+MODEL_TASKS = ("triage", "capture", "dedup", "prose", "curator")
 CAPTURE_CLASSIFIER_MODES = ("off", "shadow")
 DEDUP_JUDGE_MODES = ("off", "shadow")
 PROSE_JUDGE_MODES = ("off", "shadow")
+CURATOR_MODES = ("off", "shadow", "active")
 DEFAULT_CONFIG: dict[str, Any] = {
     "capture_auto_write": True,
     "capture_classifier": "off",
     "dedup_judge": "off",
     "prose_judge": "off",
+    "curator": "off",
     "mistral_base_url": "https://api.eu.mistral.ai/v1",
     "mistral_model": "mistral-5-nano",
     "mistral_models": {
@@ -46,6 +51,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "capture": "ministral-8b-latest",
         "dedup": "ministral-8b-latest",
         "prose": "shieldstral-1-0-3b",
+        "curator": "ministral-8b-latest",
     },
     "mistral_timeout_seconds": 15.0,
     "mistral_max_tokens": 512,
@@ -117,6 +123,9 @@ def load_config(root: Path | None = None) -> dict[str, Any]:
     value = raw.get("prose_judge")
     if isinstance(value, str) and value in PROSE_JUDGE_MODES:
         config["prose_judge"] = value
+    value = raw.get("curator")
+    if isinstance(value, str) and value in CURATOR_MODES:
+        config["curator"] = value
     for key in ("mistral_base_url", "mistral_model"):
         value = raw.get(key)
         if isinstance(value, str) and value:
@@ -176,6 +185,10 @@ def dedup_judge(root: Path | None = None) -> str:
 
 def prose_judge(root: Path | None = None) -> str:
     return str(load_config(root)["prose_judge"])
+
+
+def curator(root: Path | None = None) -> str:
+    return str(load_config(root)["curator"])
 
 
 def model_for(task: str, root: Path | None = None) -> str:

@@ -3,6 +3,15 @@
 Append newest first. One entry per meaningful action, with date, branch/commit when known,
 proof and Linear reference.
 
+## 2026-12-26 (Stage 3D curator)
+
+- Added `curator` config (`off` default, `shadow` and `active`; invalid falls back to `off`), `mistral_models.curator` default `ministral-8b-latest`, and `curate [--json]` CLI in both twins.
+- Added Batch API support in `lib/mistral.py/.ts`: JSONL upload to `/files`, `/batch` create, poll loop (60 x 1 s), output download and strict schema validation, shared cache, daily budget, secret-free `model_call` rows and 0.5 price factor (`BATCH_COST_FACTOR`). Fail-open error codes cover upload/create/poll/timeout/failed/output/network/http/schema.
+- Added `lib/curator.py/.ts`: deterministic exact-duplicate merge (canonical by seen count, check, valid_from, key, hash; sums seen count, closes source with `superseded_by`) and 90-day one-off expiry for current records not involved in a merge; contested-pair digest via Batch API (task `curator`, prompt `curator-v1`, up to 20 repo-then-global pairs, redacted 1000-code-point statements, strict schema actions merge/supersede/expire/keep, reason 300, successor statement 500).
+- Shadow mode logs `shadow_curator` proposals to `shadow.jsonl` only and logs one `curator` measure row with mode, status, model, prompt version, deterministic/model/applied counts, cost, latency and unresolved contested count. Active mode applies deterministic merges, deterministic expires and model proposals; supersede writes a `curator` successor snapshot and both old records become superseded; keep leaves the pair for David; never deletes. Off is a no-op with no rows.
+- Added recorded Batch fixtures `curator-merge.json`, `curator-supersede.json` and CLI fixture `curator-off.json`; new Python and JS tests (22 and 20) cover config, bounds/redaction, proposal normalization, request hash, batch flow/poll/cache/cost/failures, deterministic merge/expire boundaries/history, shadow/measures, pair cap/global scope, active merge/supersede/expire/keep, model error on deterministic pass and cache-backed CLI. Updated docs, page, PORT, config/measures docstrings and ledger.
+- Verification: `python3 scripts/build.py` 30 plugins clean; Python memory suite 260 tests OK (1 skipped); Node memory suite 225 tests (224 pass, 1 skipped); `npx tsc --noEmit` clean; `npx eslint .` 0 errors, 75 warnings.
+
 ## 2026-12-26 (Stage 3C prose rule judge shadow mode)
 
 - Added `prose_judge` config (`off` default, `shadow` opt-in) in both twins, plus `lib/prose_judge.py/.ts`.
