@@ -10,7 +10,9 @@ A broken check must never block a call: every error exits 0 with no output.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
+import signal
 import sys
 import traceback
 
@@ -24,6 +26,31 @@ from rule_check import breaking_call, reason_for  # noqa: E402
 from vibe_hook import leaf_tool_name, project_dir, read_event, respond  # noqa: E402
 
 
+REGEX_TIMEOUT_SECONDS = 1.0
+
+
+class RegexTimeout(TimeoutError):
+    """A stored regex took too long; the hook fails open."""
+
+
+@contextmanager
+def regex_timeout():
+    def expire(_signum, _frame):
+        raise RegexTimeout()
+
+    try:
+        previous = signal.signal(signal.SIGALRM, expire)
+        signal.setitimer(signal.ITIMER_REAL, REGEX_TIMEOUT_SECONDS)
+    except (AttributeError, ValueError):
+        yield
+        return
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 def main() -> None:
     event = read_event()
     if event.get("hook_event_name") != "pre_tool":
@@ -32,7 +59,12 @@ def main() -> None:
     if cwd is None:
         return
     leaf = leaf_tool_name(event) or ""
-    broken = breaking_call(cwd, leaf, event.get("tool_input"))
+    try:
+        with regex_timeout():
+            broken = breaking_call(cwd, leaf, event.get("tool_input"))
+    except TimeoutError:
+        print(f"timeout: regex check exceeded {REGEX_TIMEOUT_SECONDS:g}s", file=sys.stderr)
+        return
     if broken:
         respond({"decision": "deny", "reason": reason_for(broken)})
 

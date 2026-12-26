@@ -4,26 +4,30 @@ A post_agent hook scores the user's turn text for signals that a fact worth
 keeping was stated: the word "remember", a correction verb, a rule shape, a
 quoted path or a URL. Each sentence that scores becomes a candidate, and every
 candidate runs the dedup ladder against the live records. Candidates append to
-`candidates.jsonl` next to the repo's store, never to the store itself. The
+`candidates.jsonl` next to the repo's store, never to the store itself, and old or
+over-cap lines are pruned when a candidate is appended. The
 user confirms one with the CLI's `accept`, which sends it through the same path
 as `add`, so the ladder still decides and duplicates never land.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import tempfile
 from typing import Any
 
-from memory_store import decide, make_record, memory_root, repo_hash, subject_for
+from memory_store import CLOSED, SUPERSEDED, decide, directory_lock, make_record, memory_root, repo_hash, subject_for
 
 CANDIDATES_FILE = "candidates.jsonl"
 SENTENCE_CAP = 20
 MIN_SENTENCE_CHARS = 3
+CANDIDATE_MAX_AGE_DAYS = 30
+CANDIDATE_MAX_ENTRIES = 200
 
 _REMEMBER = re.compile(r"\bremember\b")
 _CORRECTION_VERBS = ("to be clear", "no wait", "i mean", "actually", "instead")
@@ -32,6 +36,32 @@ _RULE_PHRASES = ("from now on", "do not", "don't")
 _QUOTED = re.compile(r"`[^`\n]+`")
 _URL = re.compile(r"https?://\S+")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+REDACTED = "[REDACTED]"
+_URL_USERINFO = re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@")
+_BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
+_SECRET_KEY = re.compile(
+    r"\b(token|secret|password|passwd|pwd|api[_-]?key|apikey|access[_-]?key|auth[_-]?token|client[_-]?secret|credentials?)\b"
+    r"(\s*[:=]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;]+)",
+    re.IGNORECASE,
+)
+_TOKEN_SHAPES = (
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{10,}\b"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+)
+
+
+def redact(text: str) -> str:
+    """Hide common credentials before prompt text reaches candidates.jsonl."""
+    out = _URL_USERINFO.sub(rf"\1{REDACTED}@", text)
+    out = _BEARER.sub(f"Bearer {REDACTED}", out)
+    out = _SECRET_KEY.sub(lambda match: f"{match.group(1)}{match.group(2)}{REDACTED}", out)
+    for pattern in _TOKEN_SHAPES:
+        out = pattern.sub(REDACTED, out)
+    return out
 
 
 def today() -> str:
@@ -76,22 +106,30 @@ def score_turn(text: str, live: list[dict[str, Any]], turn_id: str, *, at: str |
     day = at or today()
     entries: list[dict[str, Any]] = []
     seen: set[str] = set()
+    closed = [r for r in live if r.get("status") == SUPERSEDED and not r.get("superseded_by")]
+    active = [r for r in live if r.get("status") != SUPERSEDED]
     for sentence in sentences(text):
         matched = signals(sentence)
-        if not matched or sentence in seen:
+        if not matched:
             continue
-        seen.add(sentence)
-        candidate = make_record(type_="rule", scope="repo", subject=subject_for(sentence), statement=sentence, origin="capture")
-        verdict, _ = decide(candidate, live)
+        statement = redact(sentence)
+        if statement in seen:
+            continue
+        seen.add(statement)
+        candidate = make_record(type_="rule", scope="repo", subject=subject_for(statement), statement=statement, origin="capture")
+        if any(r.get("key") == candidate["key"] or r.get("content_hash") == candidate["content_hash"] for r in closed):
+            verdict = CLOSED
+        else:
+            verdict, _ = decide(candidate, active)
         entries.append({
-            "id": candidate_id(turn_id, sentence),
+            "id": candidate_id(turn_id, statement),
             "at": day,
             "turn_id": turn_id,
             "score": len(matched),
             "signals": matched,
             "verdict": verdict,
             "subject": candidate["subject"],
-            "statement": sentence,
+            "statement": statement,
         })
     return entries
 
@@ -100,14 +138,64 @@ def candidates_path(cwd: Path) -> Path:
     return memory_root() / repo_hash(cwd) / CANDIDATES_FILE
 
 
-def append_log(cwd: Path, entries: list[dict[str, Any]]) -> None:
-    """Append lines to the candidates log; the file is never rewritten."""
+def _write_atomic(path: Path, text: str) -> None:
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".candidates.", suffix=".tmp")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(name, path)
+    except BaseException:
+        try:
+            os.unlink(name)
+        except OSError:
+            pass
+        raise
+
+
+def _prune_locked(path: Path) -> None:
+    try:
+        original = path.read_text(encoding="utf-8")
+    except OSError:
+        return
+    cutoff = (datetime.now(tz=UTC).date() - timedelta(days=CANDIDATE_MAX_AGE_DAYS)).isoformat()
+    kept: list[str] = []
+    for line in original.split("\n"):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        at = entry.get("at")
+        if isinstance(at, str) and len(at) >= 10 and at[:10] < cutoff:
+            continue
+        kept.append(line)
+    if len(kept) > CANDIDATE_MAX_ENTRIES:
+        kept = kept[-CANDIDATE_MAX_ENTRIES:]
+    text = "".join(f"{line}\n" for line in kept)
+    if text != original:
+        _write_atomic(path, text)
+
+
+def prune_log(cwd: Path) -> None:
+    """Drop old, over-cap and corrupt candidate lines, keeping the log bounded."""
     path = candidates_path(cwd)
-    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-    with open(fd, "a", encoding="utf-8") as handle:
-        for entry in entries:
-            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    with directory_lock(path.parent):
+        _prune_locked(path)
+
+
+def append_log(cwd: Path, entries: list[dict[str, Any]]) -> None:
+    """Append lines to the candidates log, then prune it."""
+    path = candidates_path(cwd)
+    with directory_lock(path.parent):
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with open(fd, "a", encoding="utf-8") as handle:
+            for entry in entries:
+                handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        _prune_locked(path)
 
 
 def read_log(cwd: Path) -> list[dict[str, Any]]:
@@ -132,16 +220,28 @@ def accepted_ids(cwd: Path) -> set[str]:
     return {e["id"] for e in read_log(cwd) if e.get("event") == "accepted" and isinstance(e.get("id"), str)}
 
 
+def _claimable(entry: dict[str, Any]) -> bool:
+    return (
+        entry.get("verdict") == "new"
+        and isinstance(entry.get("id"), str)
+        and isinstance(entry.get("statement"), str)
+        and isinstance(entry.get("subject"), str)
+    )
+
+
 def proposed(cwd: Path) -> list[dict[str, Any]]:
     """The NEW candidates no accept line has claimed yet."""
     taken = accepted_ids(cwd)
-    return [e for e in read_log(cwd) if e.get("verdict") == "new" and isinstance(e.get("id"), str) and e["id"] not in taken]
+    return [e for e in read_log(cwd) if _claimable(e) and e["id"] not in taken]
 
 
 def find_candidate(cwd: Path, ref: str) -> dict[str, Any] | None:
-    """The logged NEW candidate whose id is or starts with `ref`."""
+    """The unclaimed NEW candidate with exactly this id."""
+    if not isinstance(ref, str) or not ref:
+        return None
+    taken = accepted_ids(cwd)
     for entry in read_log(cwd):
-        if entry.get("verdict") == "new" and isinstance(entry.get("id"), str) and entry["id"].startswith(ref):
+        if _claimable(entry) and entry["id"] == ref and entry["id"] not in taken:
             return entry
     return None
 

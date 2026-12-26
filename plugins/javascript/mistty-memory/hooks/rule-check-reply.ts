@@ -11,7 +11,12 @@
 
 import { parentSessionId, projectDir, readEvent, writeReply } from '../_shared/vibe-hook.ts';
 import { memoryRoot } from '../lib/memory-store.ts';
-import { breakingReply, reasonFor } from '../lib/rule-check.ts';
+import { runWithTimeout } from '../lib/regex-guard.ts';
+import { reasonFor } from '../lib/rule-check.ts';
+import type { MemoryRecord } from '../types/record.ts';
+
+const REGEX_TIMEOUT_MS = 1000;
+const WORKER = new URL('./rule-check-worker.ts', import.meta.url);
 
 /** Reads one event and sends the reply back when a checked rule broke; VIBE_HOME is read here, once. */
 const main = async (): Promise<void> => {
@@ -28,7 +33,20 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  const broken = breakingReply(cwd, memoryRoot(process.env.VIBE_HOME), reply);
+  const result = await runWithTimeout<MemoryRecord[]>(WORKER, {
+    mode: 'reply',
+    cwd,
+    root: memoryRoot(process.env.VIBE_HOME),
+    reply,
+  }, REGEX_TIMEOUT_MS);
+
+  if (result.timedOut) {
+    process.stderr.write(`timeout: regex check exceeded ${REGEX_TIMEOUT_MS / 1000}s\n`);
+
+    return;
+  }
+
+  const broken = result.value ?? [];
 
   if (0 < broken.length) {
     writeReply({ decision: 'deny', reason: reasonFor(broken) });

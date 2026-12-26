@@ -241,7 +241,7 @@ class ReplyHook(Isolated):
         self.seed(rule("no-full-suite", "Never say you ran the full test suite.", REPLY_RULE))
         store = ms.Store.for_scope("repo", self.repo)
         with store.path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"content_hash": "zz", "type": "rule", "status": "current", "subject": "bad", "statement": "bad", "check": {"kind": "reply_regex", "value": 42}}) + "\n")
+            handle.write(json.dumps({"content_hash": "zz", "key": "rule/repo/bad", "type": "rule", "status": "current", "subject": "bad", "statement": "bad", "check": {"kind": "reply_regex", "value": 42}}) + "\n")
         run = self.post_agent("I ran the full suite.")
         self.assertEqual(run.returncode, 0)
         payload = json.loads(run.stdout)
@@ -253,7 +253,7 @@ class ReplyHook(Isolated):
         self.seed(rule("no-full-suite", "Never say you ran the full test suite.", REPLY_RULE))
         store = ms.Store.for_scope("repo", self.repo)
         with store.path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"content_hash": "yy", "type": "rule", "status": "current", "subject": "legacy", "statement": "Stored before the refusal existed.", "check": {"kind": "reply_regex", "value": r"\Afull suite"}}) + "\n")
+            handle.write(json.dumps({"content_hash": "yy", "key": "rule/repo/legacy", "type": "rule", "status": "current", "subject": "legacy", "statement": "Stored before the refusal existed.", "check": {"kind": "reply_regex", "value": r"\Afull suite"}}) + "\n")
         run = self.post_agent("I ran the full suite.")
         self.assertEqual(run.returncode, 0)
         payload = json.loads(run.stdout)

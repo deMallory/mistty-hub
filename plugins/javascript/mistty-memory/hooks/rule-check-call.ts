@@ -11,7 +11,12 @@
 
 import { leafToolName, projectDir, readEvent, writeReply } from '../_shared/vibe-hook.ts';
 import { memoryRoot } from '../lib/memory-store.ts';
-import { breakingCall, reasonFor } from '../lib/rule-check.ts';
+import { runWithTimeout } from '../lib/regex-guard.ts';
+import { reasonFor } from '../lib/rule-check.ts';
+import type { MemoryRecord } from '../types/record.ts';
+
+const REGEX_TIMEOUT_MS = 1000;
+const WORKER = new URL('./rule-check-worker.ts', import.meta.url);
 
 /** Reads one event and denies the call when a checked rule broke; VIBE_HOME is read here, once. */
 const main = async (): Promise<void> => {
@@ -28,7 +33,21 @@ const main = async (): Promise<void> => {
   }
 
   const leaf = leafToolName(event) ?? '';
-  const broken = breakingCall(cwd, memoryRoot(process.env.VIBE_HOME), leaf, event.tool_input);
+  const result = await runWithTimeout<MemoryRecord[]>(WORKER, {
+    mode: 'call',
+    cwd,
+    root: memoryRoot(process.env.VIBE_HOME),
+    leaf,
+    toolInput: event.tool_input,
+  }, REGEX_TIMEOUT_MS);
+
+  if (result.timedOut) {
+    process.stderr.write(`timeout: regex check exceeded ${REGEX_TIMEOUT_MS / 1000}s\n`);
+
+    return;
+  }
+
+  const broken = result.value ?? [];
 
   if (0 < broken.length) {
     writeReply({ decision: 'deny', reason: reasonFor(broken) });

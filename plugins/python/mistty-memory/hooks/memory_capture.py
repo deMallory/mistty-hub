@@ -40,7 +40,7 @@ def main() -> None:
     turn_id = event.get("turn_id") if isinstance(event.get("turn_id"), str) else event.get("session_id")
     if not isinstance(turn_id, str) or not turn_id:
         turn_id = "turn"
-    live = Store.for_scope("repo", cwd).live() + Store.for_scope("global", cwd).live()
+    live = Store.for_scope("repo", cwd).records() + Store.for_scope("global", cwd).records()
     entries = score_turn(prompt, live, turn_id)
     if entries:
         append_log(cwd, entries)
