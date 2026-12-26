@@ -7,7 +7,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { real } from '../_shared/edit-detect.ts';
@@ -20,10 +20,73 @@ const STATE_HASH_CHARS = 16;
 const HEX_RADIX = 16;
 const HEX_DIGITS = 4;
 const MILLIS_PER_SECOND = 1000;
+const LOCK_WAIT_MS = 5000;
+const LOCK_STALE_MS = 10000;
+const LOCK_POLL_MS = 5;
+const LOCK_WORD_BYTES = 4;
 
 // The lease lifetime belongs to the wording that names it; the store reads it
 // here, so a caller that already holds the store needs one import.
 export { LEASE_SECONDS };
+
+const heldLocks = new Set<string>();
+
+const isEexist = (error: unknown): boolean =>
+  isRecord(error) && 'EEXIST' === error.code;
+
+/** Sleeps synchronously so the lock retry runs on the main thread. */
+const sleepMs = (ms: number): void => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(LOCK_WORD_BYTES)), 0, 0, ms);
+};
+
+/**
+ * Holds an O_EXCL lock file until the returned release runs. A stale lock from
+ * a crashed holder is broken after LOCK_STALE_MS; a nested acquire in this
+ * process is a no-op.
+ */
+const acquireFileLock = (lockPath: string): (() => void) => {
+  if (heldLocks.has(lockPath)) {
+    return () => undefined;
+  }
+
+  mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
+  const deadline = Date.now() + LOCK_WAIT_MS;
+
+  for (;;) {
+    try {
+      writeFileSync(lockPath, '', { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+      heldLocks.add(lockPath);
+
+      return () => {
+        heldLocks.delete(lockPath);
+
+        try {
+          unlinkSync(lockPath);
+        } catch {
+          // Already removed; release is idempotent enough.
+        }
+      };
+    } catch (error) {
+      if (!isEexist(error)) {
+        throw error;
+      }
+
+      try {
+        if (Date.now() - statSync(lockPath).mtimeMs > LOCK_STALE_MS) {
+          unlinkSync(lockPath);
+        }
+      } catch {
+        // The lock vanished between stat and unlink; retry the create.
+      }
+
+      if (Date.now() > deadline) {
+        throw new Error(`could not lock ${lockPath}`);
+      }
+
+      sleepMs(LOCK_POLL_MS);
+    }
+  }
+};
 
 /**
  * The side-effecting steps StateStore calls. home is the resolved state
@@ -38,6 +101,7 @@ export interface StateDeps {
   remove: (path: string) => void;
   realpath: (path: string) => string;
   exists: (path: string) => boolean;
+  lock: (path: string) => () => void;
 }
 
 /** Named collaborators for the store: the home is required, the rest default. */
@@ -162,6 +226,7 @@ export class StateStore {
       },
       realpath: real,
       exists: path => existsSync(path),
+      lock: path => acquireFileLock(`${path}.lock`),
     };
   }
 
@@ -330,12 +395,19 @@ export class StateStore {
    * compound command needs one for every shared class it reaches.
    */
   grantLease(project: string, cls: string): string {
-    const entries = this.#leaseEntries(project).filter(entry => entry.class !== cls);
+    const path = this.leasePath(project);
+    const release = this.#deps.lock(path);
 
-    entries.push({ class: cls, created: Date.now() / MILLIS_PER_SECOND });
-    this.#writeLeaseEntries(project, entries);
+    try {
+      const entries = this.#leaseEntries(project).filter(entry => entry.class !== cls);
 
-    return this.leasePath(project);
+      entries.push({ class: cls, created: Date.now() / MILLIS_PER_SECOND });
+      this.#writeLeaseEntries(project, entries);
+    } finally {
+      release();
+    }
+
+    return path;
   }
 
   /**
@@ -349,31 +421,43 @@ export class StateStore {
   /** Takes every named lease for one call, or none of them. */
   consumeLeases(folder: string, classes: readonly string[]): boolean {
     const project = this.projectKey(folder);
-    const entries = this.#leaseEntries(project);
-    const wanted = [ ...new Set(classes) ];
-    const live = new Set(entries.map(entry => entry.class));
-
-    if (wanted.some(cls => !live.has(cls))) {return false}
-    const remaining = entries.filter(entry => !wanted.includes(entry.class));
     const path = this.leasePath(project);
+    let release: () => void;
 
-    if (0 === remaining.length) {
+    try {
+      release = this.#deps.lock(path);
+    } catch {
+      return false;
+    }
+
+    try {
+      const entries = this.#leaseEntries(project);
+      const wanted = [ ...new Set(classes) ];
+      const live = new Set(entries.map(entry => entry.class));
+
+      if (wanted.some(cls => !live.has(cls))) {return false}
+      const remaining = entries.filter(entry => !wanted.includes(entry.class));
+
+      if (0 === remaining.length) {
+        try {
+          this.#deps.rename(path, `${path}.used`);
+        } catch {
+          return false;
+        }
+
+        return true;
+      }
+
       try {
-        this.#deps.rename(path, `${path}.used`);
+        this.#writeLeaseEntries(project, remaining);
       } catch {
         return false;
       }
 
       return true;
+    } finally {
+      release();
     }
-
-    try {
-      this.#writeLeaseEntries(project, remaining);
-    } catch {
-      return false;
-    }
-
-    return true;
   }
 
   /**

@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -263,6 +264,11 @@ class Gate(unittest.TestCase):
             ("file_system.bash", {"command": "env approve plan"}),
             ("file_system.bash", {"command": "command approve plan"}),
             ("file_system.bash", {"command": "cd . && approve plan tests"}),
+            ("file_system.bash", {"command": "timeout 1 approve plan"}),
+            ("file_system.bash", {"command": "nice approve plan"}),
+            ("file_system.bash", {"command": "setsid approve plan"}),
+            ("file_system.bash", {"command": "find . -maxdepth 0 -exec approve plan ;"}),
+            ("file_system.bash", {"command": 'busybox sh -c "approve plan"'}),
             ("file_system.bash", {"command": f"{PLUGIN / 'bin' / 'approve'} mode dev"}),
             ("file_system.bash", {"command": f"sed -n '1e {PLUGIN / 'bin' / 'approve'} plan' plan.md"}),
             ("file_system.bash", {"command": "cat ~/.vibe/mistty-hub/gates/x.json"}),
@@ -309,8 +315,70 @@ class Gate(unittest.TestCase):
         self.set_mode("work")
         (self.repo / "src" / "app.py").write_text("x = 1")
         (self.repo / "plan.md").symlink_to(self.repo / "src" / "app.py")
+        (self.repo / "plans").symlink_to(self.repo / "src")
         self.assertIn("approves the plan", self.write("plan.md") or "")
         self.assertIn("approves the plan", self.write("src/app.py") or "")
+        self.assertIn("approves the plan", self.write("plans/app.py") or "")
+
+    def test_a_plan_directory_still_allows_plan_files(self) -> None:
+        self.set_mode("work")
+        self.assertIsNone(self.write("plans/plan.md"))
+
+    def test_concurrent_leases_do_not_reuse_or_drop_each_other(self) -> None:
+        project = gates.project_key(self.repo)
+        gates.grant_lease(project, "stash")
+        gates.grant_lease(project, "push")
+        original = gates._lease_entries
+        barrier = threading.Barrier(2)
+        results: dict[str, bool] = {}
+
+        def slow_entries(path: Path) -> list[dict[str, object]]:
+            entries = original(path)
+            time.sleep(0.1)
+            return entries
+
+        def consume(cls: str) -> None:
+            barrier.wait()
+            results[cls] = gates.consume_lease(project, cls)
+
+        gates._lease_entries = slow_entries
+        try:
+            threads = [threading.Thread(target=consume, args=(cls,)) for cls in ("stash", "push")]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        finally:
+            gates._lease_entries = original
+        self.assertEqual({"stash": True, "push": True}, results)
+        self.assertFalse(gates.leased(self.repo, "stash"))
+        self.assertFalse(gates.leased(self.repo, "push"))
+
+    def test_concurrent_grants_keep_every_class(self) -> None:
+        project = gates.project_key(self.repo)
+        original = gates._lease_entries
+        barrier = threading.Barrier(2)
+
+        def slow_entries(path: Path) -> list[dict[str, object]]:
+            entries = original(path)
+            time.sleep(0.1)
+            return entries
+
+        def grant(cls: str) -> None:
+            barrier.wait()
+            gates.grant_lease(project, cls)
+
+        gates._lease_entries = slow_entries
+        try:
+            threads = [threading.Thread(target=grant, args=(cls,)) for cls in ("stash", "push")]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        finally:
+            gates._lease_entries = original
+        self.assertTrue(gates.leased(self.repo, "stash"))
+        self.assertTrue(gates.leased(self.repo, "push"))
 
     def test_a_compound_command_needs_every_shared_class_lease(self) -> None:
         self.set_mode("work", "plan", "tests")

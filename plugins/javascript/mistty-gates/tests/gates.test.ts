@@ -177,6 +177,7 @@ const memStore = (): { store: StateStore; disk: Map<string, string> } => {
       },
       realpath: path => path,
       exists: path => disk.has(path),
+      lock: () => () => undefined,
     },
   });
 
@@ -334,6 +335,11 @@ test('the guard unquotes words, unwraps commands and follows cd into the state f
     'env approve plan',
     'command approve plan',
     'cd . && approve plan tests',
+    'timeout 1 approve plan',
+    'nice approve plan',
+    'setsid approve plan',
+    'find . -maxdepth 0 -exec approve plan ;',
+    'busybox sh -c "approve plan"',
     '~/.local/bin/approve mode dev',
     'sed -n \'1e /tmp/bin/approve plan\' plan.md',
     'cd /home/test/mistty-hub && cat gates/abc.json',
@@ -355,19 +361,47 @@ test('a plan symlink cannot open source writes', () => {
     mkdirSync(join(repo, 'src'), { recursive: true });
     writeFileSync(join(repo, 'src', 'app.ts'), 'x = 1');
     symlinkSync(join(repo, 'src', 'app.ts'), join(repo, 'plan.md'));
+    symlinkSync(join(repo, 'src'), join(repo, 'plans'));
     const store = new StateStore({ home });
 
     store.save({ project: store.projectKey(repo), gate: decodeGate('work', [], '') });
     const gate = new Gate({ home });
+
+    for (const filePath of [ 'plan.md', 'src/app.ts', 'plans/app.ts' ]) {
+      const event: HookEvent = {
+        hook_event_name: 'pre_tool',
+        cwd: repo,
+        tool_name: 'file_system.write_file',
+        tool_input: { file_path: filePath },
+      };
+      const reply = gate.answer(event);
+
+      assert.ok(null !== reply && reply.reason.includes('approves the plan'), filePath);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a plan directory still allows plan files', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gates-plan-dir-'));
+
+  try {
+    const home = stateHome(join(root, 'vibe-home'));
+    const repo = join(root, 'repo');
+
+    mkdirSync(join(repo, 'src'), { recursive: true });
+    const store = new StateStore({ home });
+
+    store.save({ project: store.projectKey(repo), gate: decodeGate('work', [], '') });
     const event: HookEvent = {
       hook_event_name: 'pre_tool',
       cwd: repo,
       tool_name: 'file_system.write_file',
-      tool_input: { file_path: 'plan.md' },
+      tool_input: { file_path: 'plans/plan.md' },
     };
-    const reply = gate.answer(event);
 
-    assert.ok(null !== reply && reply.reason.includes('approves the plan'));
+    assert.equal(new Gate({ home }).answer(event), null);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
