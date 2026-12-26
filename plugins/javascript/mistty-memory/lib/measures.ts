@@ -16,6 +16,14 @@
  *                 "count":3}
  *   rule_denial  {"event":"rule_denial","date":"...","repo":"...",
  *                 "session_id":"...","count":1,"rules":["rule/repo/subject"]}
+ *   model_call   {"event":"model_call","date":"...","repo":"...",
+ *                 "session_id":"...","task":"triage","model":"mistral-5-nano",
+ *                 "prompt_version":"v1","status":"ok","latency_ms":40,
+ *                 "prompt_tokens":12,"completion_tokens":7,
+ *                 "cost_eur":0.000003,"cache_hit":false,"attempts":1}
+ *                 An error row carries status "error" plus "error":"<code>"
+ *                 and keeps the token counts and cost at 0. No prompt text,
+ *                 messages, schema, response content or API key is logged.
  *
  * Label JSONL files for `eval` (blank and corrupt lines are skipped):
  *   capture labels    {"id":"<candidate id>","keep":true}
@@ -201,6 +209,57 @@ export const recordRuleDenial = (
     count,
     rules: subjects,
   }, root);
+};
+
+/** The details of one model call, camelCase on the way in, snake_case in the row. */
+export interface ModelCallDetails {
+  task: string;
+  model: string;
+  promptVersion: string;
+  status: string;
+  latencyMs: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  costEur?: number;
+  cacheHit?: boolean;
+  attempts?: number;
+  error?: string;
+  at?: string;
+}
+
+/** A non-negative int from an unknown value, else 0. */
+const nonNegInt = (value: unknown): number =>
+  'number' === typeof value && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+
+/** Log one model call: status, tokens, cost and attempts, never prompt text. */
+export const recordModelCall = (
+  cwd: string,
+  sessionId: unknown,
+  root: string,
+  details: ModelCallDetails,
+): void => {
+  const row: Row = {
+    event: 'model_call',
+    date: details.at || today(),
+    repo: repoHash(cwd),
+    session_id: sessionText(sessionId),
+    task: details.task,
+    model: details.model,
+    prompt_version: details.promptVersion,
+    status: details.status,
+    latency_ms: nonNegInt(details.latencyMs),
+    prompt_tokens: nonNegInt(details.promptTokens),
+    completion_tokens: nonNegInt(details.completionTokens),
+    cost_eur: 'number' === typeof details.costEur && Number.isFinite(details.costEur) ? details.costEur : 0,
+    cache_hit: true === details.cacheHit,
+    attempts: nonNegInt(details.attempts),
+  };
+
+  if ('error' === details.status && 'string' === typeof details.error && '' !== details.error) {
+    row.error = details.error;
+  }
+
+  appendMeasure(row, root);
 };
 
 /** The store of one scope under the memory root. */

@@ -6,6 +6,8 @@
  * inputs. <area>/*.json holds {target, input, stage?, repo_files?, expect}.
  * Placeholders /vibe-home, /repo, @REPO_HASH@ and @TODAY@ are substituted before
  * the run, and @state/<name> reads plugins/fixtures/mistty-memory/state/<name>.
+ * The mistral/ area holds recorded model replies for mistral.test.ts and is
+ * skipped here.
  */
 
 import assert from 'node:assert/strict';
@@ -171,7 +173,7 @@ const runFixture = (area: string, name: string): void => {
   }
 };
 
-for (const area of readdirSync(FIXTURES).filter(n => statSync(join(FIXTURES, n)).isDirectory() && 'state' !== n).sort()) {
+for (const area of readdirSync(FIXTURES).filter(n => statSync(join(FIXTURES, n)).isDirectory() && 'state' !== n && 'mistral' !== n).sort()) {
   for (const name of readdirSync(join(FIXTURES, area)).filter(file => file.endsWith('.json')).sort()) {
     test(`memory fixture ${area}/${name}`, () => runFixture(area, name));
   }
