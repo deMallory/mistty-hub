@@ -3,6 +3,15 @@
 Append newest first. One entry per meaningful action, with date, branch/commit when known,
 proof and Linear reference.
 
+## 2026-12-26 (Stage 3A capture classifier shadow mode)
+
+- Added `capture_classifier` config (`off` default, `shadow` opt-in) in both twins, plus `lib/capture_classifier.py/.ts`, `lib/shadow.py/.ts` and `shadow.jsonl` under the repo folder.
+- Gate call uses `mistral_models.triage` (default `mistral-5-nano`, task `capture_gate`, prompt `capture-gate-v1`, schema `{has_memory: boolean}`). Extraction uses `mistral_models.capture` (default `ministral-8b-latest`, task `capture_extract`, prompt `capture-extract-v1`) with the strict candidate schema, 5-candidate cap, redaction, slug fallback and dedup.
+- Shadow mode runs after deterministic capture, never changes the store, redacts and caps prompt text to 4000 code points, and records `ok`, `gate_false` or `error` rows with model names and typed candidates. The memory-capture hook timeout is 100 seconds for shadow mode.
+- `eval --capture-labels` now adds `shadow_capture_precision`, `shadow_capture_recall` and `capture_shadow` counts in JSON and two shadow lines in human output.
+- Added recorded fixtures `capture-gate-true.json`, `capture-gate-false.json`, `capture-extract.json`; new Python and JS tests (12 Python, 11 JS) cover config, redaction/bounds, normalization, gate/extract paths, errors, cache-backed hook integration, eval and prune; existing eval fixtures now stage `shadow.jsonl` and expect shadow metrics.
+- Updated both READMEs, EXAMPLES, PORT, plugin page, hooks.toml, and the ledger docs. Active capture writes remain gated on David-confirmed labels.
+
 ## 2026-12-26 (project ledger)
 
 - Split the memory plan into a tracked project ledger under `plugins/memory/`: `README.md` (index and current state), `PLAN.md` (goal, decisions, roadmap, pipeline), per-stage specs and records `STAGE1.md`, `STAGE2.md`, `STAGE3.md`, `STAGE4.md`, and `EVAL_PROTOCOL.md`.

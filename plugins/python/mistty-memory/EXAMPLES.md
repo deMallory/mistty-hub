@@ -40,13 +40,32 @@ rule denials: events 1, count 1
 
 ## Mistral client foundation
 
-Stage 2 adds `lib/mistral.py` and `lib/mistral.ts`; no hook calls a model yet. The client defaults to the EU endpoint `https://api.eu.mistral.ai/v1`, reads the key from `MISTRAL_API_KEY` or `config.json` (`mistral_api_key`), enforces a 30 EUR daily budget, retries timeouts/408/429/5xx, validates strict JSON Schema, and caches validated replies under `$VIBE_HOME/mistty-hub/memory/cache/mistral/`. Each call appends one secret-free `model_call` row to `measures.jsonl` with model, prompt version, latency, tokens, cost, status, cache hit and attempts. Override any default in `config.json`, for example `{"mistral_base_url": "https://api.eu.mistral.ai/v1", "mistral_timeout_seconds": 15, "mistral_daily_budget_eur": 30}`. The default unit tests use recorded fixtures under `plugins/fixtures/mistty-memory/mistral/` and no network; run the opt-in live smoke test with keys set:
+Stage 2 adds `lib/mistral.py` and `lib/mistral.ts`; no hook calls a model until a classifier is enabled. The client defaults to the EU endpoint `https://api.eu.mistral.ai/v1`, reads the key from `MISTRAL_API_KEY` or `config.json` (`mistral_api_key`), enforces a 30 EUR daily budget, retries timeouts/408/429/5xx, validates strict JSON Schema, and caches validated replies under `$VIBE_HOME/mistty-hub/memory/cache/mistral/`. Each call appends one secret-free `model_call` row to `measures.jsonl` with model, prompt version, latency, tokens, cost, status, cache hit and attempts. Override any default in `config.json`, for example `{"mistral_base_url": "https://api.eu.mistral.ai/v1", "mistral_timeout_seconds": 15, "mistral_daily_budget_eur": 30}`. The default unit tests use recorded fixtures under `plugins/fixtures/mistty-memory/mistral/` and no network; run the opt-in live smoke test with keys set:
 
 From the hub root:
 ```sh
 MISTTY_MEMORY_LIVE_MISTRAL=1 MISTRAL_API_KEY=... python3 -m unittest discover -s plugins/python/mistty-memory/tests -p test_mistral.py
 MISTTY_MEMORY_LIVE_MISTRAL=1 MISTRAL_API_KEY=... node --test plugins/javascript/mistty-memory/tests/mistral.test.ts
 ```
+
+## Capture classifier shadow mode (Stage 3A)
+
+Stage 3A adds `capture_classifier` to `config.json`. It defaults to `"off"`. Set it to `"shadow"` to run the cheap triage gate (`mistral_models.triage`, default Mistral 5 Nano) and, when the gate says yes, typed extraction (`mistral_models.capture`, default Ministral 3 8B) after the deterministic capture pass:
+
+```json
+{"capture_classifier": "shadow"}
+```
+
+Shadow mode never changes the store. Each main-session turn appends one entry to `$VIBE_HOME/mistty-hub/memory/<repo-hash>/shadow.jsonl` with status `ok`, `gate_false` or `error`, the model names and up to five redacted typed candidates. The prompt is redacted and capped at 4000 code points before sending; a gate failure skips extraction; an extraction failure logs `status: "error"` and leaves the deterministic result alone. Each model call logs a secret-free `model_call` row, and `MISTRAL_API_KEY` or `mistral_api_key` in `config.json` is required unless the answer is cached. The memory capture hook timeout is 100 seconds in shadow mode to cover two bounded calls.
+
+`eval --capture-labels FILE` scores deterministic capture and shadow capture against the same labels. The JSON output adds `shadow_capture_precision`, `shadow_capture_recall` and `capture_shadow` counts; the human output adds two shadow lines:
+
+```text
+shadow capture precision: 1.0000 (tp 1, fp 0)
+shadow capture recall: 0.3333 (tp 1, fn 2)
+```
+
+Shadow predictions are compared by candidate id or normalized redacted statement. The shadow gate for active capture writes is in `plugins/memory/STAGE3.md`.
 
 ## Why it works this way
 

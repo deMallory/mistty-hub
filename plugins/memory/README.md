@@ -1,6 +1,6 @@
 # mistty-memory project ledger
 
-Status: active. Stage 1 and Stage 2 are merged. Stage 3A is the next implementation slice.
+Status: active. Stage 1, Stage 2 and Stage 3A are implemented. Active classifier modes wait for confirmed-label gates.
 Linear project: Agentic memory, P-MTY-23 (`b93b73e2-5d76-4afd-bc8b-76c6a307ea3e`).
 Linear issues: MTY-982 (soak), MTY-983 (judge tiers), MTY-985 (curator), MTY-1011 (live store), MTY-1024 (flaky test).
 
@@ -19,8 +19,8 @@ Linear issues: MTY-982 (soak), MTY-983 (judge tiers), MTY-985 (curator), MTY-101
 ## Current state
 
 - Stage 1 merged in PR #28 (`5a4243b`). Baseline recorded: capture recall 28.6%, precision 85.7%, duplicate rate 13.3%, French 0/6, synthetic rule adherence 50%.
-- Stage 2 merged in PR #29 (`449d836`). Both twins have the Mistral client foundation; no hook calls a model yet.
-- Stage 3 starts with phase 3A: capture classifier in shadow mode. Active writes stay off until the shadow eval gate passes on David-confirmed labels.
+- Stage 2 merged in PR #29 (`449d836`). Both twins have the Mistral client foundation; no hook calls a model by default.
+- Stage 3A shipped the capture classifier shadow mode (`capture_classifier: "shadow"`), shadow log, eval shadow metrics, fixtures and tests. Active capture writes stay off until the shadow eval gate passes on David-confirmed labels. Next: phase 3B dedup residue judge.
 
 ## Plan location note
 

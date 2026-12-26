@@ -1,12 +1,12 @@
 # Stage 3: classifiers in shadow mode
 
-Status: in progress. Start with phase 3A.
+Status: in progress. Phase 3A implemented (shadow mode, default off); phases 3B to 3D next.
 Parent plan: [PLAN.md](PLAN.md). Eval rules: [EVAL_PROTOCOL.md](EVAL_PROTOCOL.md).
 
 ## Shared phase rules
 
 - Every classifier runs in shadow mode first: it may call Mistral and write its predictions to the shadow log, but it never writes, supersedes, contests or deletes store records.
-- Shadow mode is opt-in by config. Default is `off`, so existing users keep zero model calls.
+- Shadow mode is opt-in by config. Default is `off`, so existing users keep zero model calls. In shadow mode `memory-capture` uses a 100 s hook timeout to cover two bounded calls; the default-off hook stays fast.
 - Active behavior is enabled only after the phase shadow eval beats the stated gate on David-confirmed labels. Proposed labels do not count.
 - Input is redacted with the capture `redact` helper before sending. Prompts are bounded and prompt text is data, never instructions.
 - Input JSON is wrapped as `{"message": "<redacted truncated text>"}`. Prompt versions are constants and appear in `model_call` rows.
@@ -30,7 +30,7 @@ Max model calls per turn: 2 (one gate, then one extraction only when the gate sa
 - Task: `"capture_gate"`. Prompt version: `"capture-gate-v1"`.
 - Schema: object `{has_memory: boolean}`, required, no additional properties.
 - If gate returns false, skip extraction and write a shadow entry with `status: "gate_false"`, `gate: false`, empty candidates.
-- If gate fails (missing key, budget, timeout, bad JSON, schema), write `status: "error"`, `gate: false`, empty candidates. The deterministic result still stands.
+- If gate fails (missing key, budget, timeout, bad JSON, schema), write `status: "error"`, `gate: false`, empty candidates. If extraction fails after a true gate, write `status: "error"`, `gate: true`, empty candidates. The deterministic result still stands.
 
 ### Typed extraction call
 

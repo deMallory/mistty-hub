@@ -8,9 +8,10 @@
  * candidate through Store.admit during the soak. Set it to false to keep the
  * legacy log-only behavior, where candidates wait for `accept`.
  *
- * Stage 2 adds the Mistral client settings. A missing file, bad JSON or a
- * non-object falls back to the defaults, and an invalid typed value falls
- * back on its own while the valid keys still apply. Unknown keys are ignored.
+ * Stage 2 adds the Mistral client settings. Stage 3 adds capture_classifier:
+ * "off" (default) or "shadow". A missing file, bad JSON or a non-object falls
+ * back to the defaults, and an invalid typed value falls back on its own while
+ * the valid keys still apply. Unknown keys are ignored.
  */
 
 import fs from 'node:fs';
@@ -22,6 +23,9 @@ export const CONFIG_FILE = 'config.json';
 /** The task names the model map accepts. */
 const MODEL_TASKS = [ 'triage', 'capture', 'dedup', 'prose' ] as const;
 
+/** The capture classifier modes accepted in config.json. */
+const CAPTURE_CLASSIFIER_MODES = new Set([ 'off', 'shadow' ]);
+
 /** One model price, in euro per token. */
 export interface ModelPrice {
   input: number;
@@ -31,6 +35,7 @@ export interface ModelPrice {
 /** The merged config shape. */
 export interface MemoryConfig {
   capture_auto_write: boolean;
+  capture_classifier: string;
   mistral_base_url: string;
   mistral_model: string;
   mistral_models: Record<string, string>;
@@ -46,6 +51,7 @@ export interface MemoryConfig {
 /** The Stage 2 defaults. */
 export const DEFAULT_CONFIG: MemoryConfig = {
   capture_auto_write: true,
+  capture_classifier: 'off',
   mistral_base_url: 'https://api.eu.mistral.ai/v1',
   mistral_model: 'mistral-5-nano',
   mistral_models: {
@@ -113,6 +119,10 @@ export const loadConfig = (root: string): MemoryConfig => {
     config.capture_auto_write = raw.capture_auto_write;
   }
 
+  if ('string' === typeof raw.capture_classifier && CAPTURE_CLASSIFIER_MODES.has(raw.capture_classifier)) {
+    config.capture_classifier = raw.capture_classifier;
+  }
+
   if (isNonEmptyString(raw.mistral_base_url)) {
     config.mistral_base_url = raw.mistral_base_url;
   }
@@ -174,6 +184,9 @@ export const loadConfig = (root: string): MemoryConfig => {
 
 /** Whether the capture hook auto-writes through Store.admit. */
 export const captureAutoWrite = (root: string): boolean => loadConfig(root).capture_auto_write;
+
+/** The capture classifier mode: "off" or "shadow". */
+export const captureClassifier = (root: string): string => loadConfig(root).capture_classifier;
 
 /** The model for one task: the task's mapped model, else the default model. */
 export const modelFor = (task: string, root: string): string => {

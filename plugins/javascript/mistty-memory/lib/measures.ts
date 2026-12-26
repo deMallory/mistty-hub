@@ -39,8 +39,10 @@
  *                     Aliases for adhered: followed, complied, ok, pass, label.
  *                     rule_adherence = adhered rows / labelled rows.
  *
- * Eval JSON has duplicate_rate, capture_precision, capture_recall and
- * rule_adherence (null when a denominator is zero) plus the raw counts.
+ * Eval JSON has duplicate_rate, capture_precision, capture_recall,
+ * shadow_capture_precision, shadow_capture_recall and rule_adherence (null when
+ * a denominator is zero) plus the raw counts. Shadow capture scores the Stage
+ * 3A shadow log against the same capture labels.
  */
 
 import fs from 'node:fs';
@@ -49,6 +51,7 @@ import { pyJson, pyJsonIndent } from '../_shared/py-json.ts';
 import { CLOSED, CONTESTED, CURRENT, RESIGHTING, SUPERSEDED } from '../constants/record.ts';
 import { readLog, redact } from './capture.ts';
 import { Store, repoHash, today, withDirectoryLock } from './memory-store.ts';
+import { readShadow } from './shadow.ts';
 import { normalize } from '../utils/text.ts';
 
 /** The measures log name under the memory root. */
@@ -556,6 +559,73 @@ const evalCapture = (cwd: string, root: string, labels: string | null): Row => {
   };
 };
 
+/** Capture labels against Stage 3A shadow predictions. */
+const evalCaptureShadow = (cwd: string, root: string, labels: string | null): Row => {
+  let tp = 0;
+  let fp = 0;
+  let fn = 0;
+  let tn = 0;
+
+  if (null !== labels) {
+    const ids = new Set<string>();
+    const statements = new Set<string>();
+
+    for (const entry of readShadow(cwd, root)) {
+      if ('ok' !== entry.status || !Array.isArray(entry.candidates)) {
+        continue;
+      }
+
+      for (const candidate of entry.candidates) {
+        if ('object' !== typeof candidate || null === candidate || Array.isArray(candidate)) {
+          continue;
+        }
+
+        const row = candidate as Row;
+
+        if ('string' === typeof row.id) {
+          ids.add(row.id);
+        }
+
+        if ('string' === typeof row.statement) {
+          statements.add(normalize(row.statement));
+        }
+      }
+    }
+
+    for (const row of readJsonl(labels)) {
+      const actual = labelBool(row, CAPTURE_BOOL_KEYS);
+
+      if (null === actual) {
+        continue;
+      }
+
+      const ref = row.id;
+      const statement = row.statement;
+      const predicted = ('string' === typeof ref && ids.has(ref))
+        || ('string' === typeof statement && statements.has(normalize(redact(statement))));
+
+      if (actual && predicted) {
+        tp += 1;
+      } else if (actual) {
+        fn += 1;
+      } else if (predicted) {
+        fp += 1;
+      } else {
+        tn += 1;
+      }
+    }
+  }
+
+  return {
+    true_positive: tp,
+    false_positive: fp,
+    false_negative: fn,
+    true_negative: tn,
+    precision: ratio(tp, tp + fp),
+    recall: ratio(tp, tp + fn),
+  };
+};
+
 /** Duplicate rate from labels, or from the capture log when no labels are given. */
 const evalDuplicates = (cwd: string, root: string, labels: string | null): Row => {
   let total = 0;
@@ -619,12 +689,15 @@ export const evaluate = (
 ): Row => {
   const duplicateResult = evalDuplicates(cwd, root, labels.duplicates ?? null);
   const capture = evalCapture(cwd, root, labels.capture ?? null);
+  const shadowCapture = evalCaptureShadow(cwd, root, labels.capture ?? null);
   const rules = evalRules(labels.rules ?? null);
 
   return {
     duplicate_rate: duplicateResult.rate,
     capture_precision: capture.precision,
     capture_recall: capture.recall,
+    shadow_capture_precision: shadowCapture.precision,
+    shadow_capture_recall: shadowCapture.recall,
     rule_adherence: rules.rate,
     duplicates: {
       source: duplicateResult.source,
@@ -636,6 +709,12 @@ export const evaluate = (
       false_positive: capture.false_positive,
       false_negative: capture.false_negative,
       true_negative: capture.true_negative,
+    },
+    capture_shadow: {
+      true_positive: shadowCapture.true_positive,
+      false_positive: shadowCapture.false_positive,
+      false_negative: shadowCapture.false_negative,
+      true_negative: shadowCapture.true_negative,
     },
     rules: { total: rules.total, adhered: rules.adhered, violated: rules.violated },
   };
@@ -650,6 +729,7 @@ const rateText = (value: unknown): string => isCount(value) || ('number' === typ
 export const formatEval = (result: Row): string => {
   const duplicates = result.duplicates as Row;
   const capture = result.capture as Row;
+  const captureShadow = result.capture_shadow as Row;
   const rules = result.rules as Row;
   const lines = [
     `duplicate rate: ${rateText(result.duplicate_rate)} `
@@ -658,6 +738,10 @@ export const formatEval = (result: Row): string => {
     + `(tp ${String(capture.true_positive)}, fp ${String(capture.false_positive)})`,
     `capture recall: ${rateText(result.capture_recall)} `
     + `(tp ${String(capture.true_positive)}, fn ${String(capture.false_negative)})`,
+    `shadow capture precision: ${rateText(result.shadow_capture_precision)} `
+    + `(tp ${String(captureShadow.true_positive)}, fp ${String(captureShadow.false_positive)})`,
+    `shadow capture recall: ${rateText(result.shadow_capture_recall)} `
+    + `(tp ${String(captureShadow.true_positive)}, fn ${String(captureShadow.false_negative)})`,
     `rule adherence: ${rateText(result.rule_adherence)} `
     + `(${String(rules.adhered)}/${String(rules.total)})`,
   ];
