@@ -42,9 +42,10 @@ Label JSONL files for `eval` (blank lines and corrupt lines are skipped):
                     rule_adherence = adhered rows / labelled rows.
 
 Eval JSON has duplicate_rate, capture_precision, capture_recall,
-shadow_capture_precision, shadow_capture_recall and rule_adherence (null when a
-denominator is zero) plus the raw counts. Shadow capture scores the Stage 3A
-shadow log against the same capture labels.
+shadow_capture_precision, shadow_capture_recall, dedup_judge_agreement and
+rule_adherence (null when a denominator is zero) plus the raw counts. Shadow
+capture scores the Stage 3A shadow log against the same capture labels; dedup
+judge agreement scores Stage 3B shadow_dedup entries against residue labels.
 """
 
 from __future__ import annotations
@@ -75,6 +76,8 @@ MEASURES_FILE = "measures.jsonl"
 STATUS_KEYS = (CURRENT, CONTESTED, SUPERSEDED)
 DUPLICATE_VERDICTS = frozenset({RESIGHTING, CONTESTED, CLOSED})
 CAPTURE_BOOL_KEYS = ("keep", "capture", "worthy", "expected", "positive", "label")
+RESIDUE_EVENT = "shadow_dedup"
+RESIDUE_VERDICTS = ("same", "different", "contradicts", "unsure")
 RULE_BOOL_KEYS = ("adhered", "followed", "complied", "ok", "pass", "label")
 TRUE_WORDS = frozenset({"true", "yes", "1", "keep", "positive", "good", "adhered", "followed", "pass"})
 FALSE_WORDS = frozenset({"false", "no", "0", "drop", "negative", "bad", "violated", "failed", "fail"})
@@ -479,6 +482,59 @@ def _eval_capture_shadow(cwd: Path, root: Path | None, labels: Path | None) -> d
     }
 
 
+def _residue_statement_key(left: str, right: str) -> str:
+    left_norm = normalize(redact(left))
+    right_norm = normalize(redact(right))
+    return "\n".join(sorted((left_norm, right_norm)))
+
+
+def _eval_dedup_shadow(cwd: Path, root: Path | None, labels: Path | None) -> dict[str, Any]:
+    total = agreed = false_supersedes = 0
+    if labels is not None:
+        by_pair: dict[str, str] = {}
+        by_statement: dict[str, str] = {}
+        for entry in read_shadow(cwd, root):
+            if entry.get("event") != RESIDUE_EVENT or entry.get("status") != "ok":
+                continue
+            verdict = entry.get("verdict")
+            if not isinstance(verdict, str) or verdict not in RESIDUE_VERDICTS:
+                continue
+            pid = entry.get("pair_id")
+            if isinstance(pid, str):
+                by_pair[pid] = verdict
+            left = entry.get("candidate_statement")
+            right = entry.get("record_statement")
+            if isinstance(left, str) and isinstance(right, str):
+                by_statement[_residue_statement_key(left, right)] = verdict
+        for row in _read_jsonl(labels):
+            actual = row.get("verdict")
+            if not isinstance(actual, str):
+                continue
+            actual = actual.strip().lower()
+            if actual not in RESIDUE_VERDICTS:
+                continue
+            prediction = None
+            ref = row.get("pair_id")
+            if isinstance(ref, str):
+                prediction = by_pair.get(ref)
+            if prediction is None:
+                left = row.get("left", row.get("left_statement", row.get("candidate_statement")))
+                right = row.get("right", row.get("right_statement", row.get("record_statement")))
+                if isinstance(left, str) and isinstance(right, str):
+                    prediction = by_statement.get(_residue_statement_key(left, right))
+            total += 1
+            if prediction == actual:
+                agreed += 1
+            if prediction == "contradicts" and actual != "contradicts":
+                false_supersedes += 1
+    return {
+        "total": total,
+        "agreed": agreed,
+        "false_supersedes": false_supersedes,
+        "agreement": _ratio(agreed, total),
+    }
+
+
 def _eval_duplicates(cwd: Path, root: Path | None, labels: Path | None) -> dict[str, Any]:
     total = 0
     duplicates = 0
@@ -521,11 +577,13 @@ def evaluate(
     capture_labels: Path | None = None,
     duplicate_labels: Path | None = None,
     rule_labels: Path | None = None,
+    dedup_labels: Path | None = None,
 ) -> dict[str, Any]:
-    """Compute duplicate rate, capture precision/recall and rule adherence."""
+    """Compute duplicate rate, capture precision/recall, judge agreement and rule adherence."""
     duplicates = _eval_duplicates(cwd, root, duplicate_labels)
     capture = _eval_capture(cwd, root, capture_labels)
     shadow_capture = _eval_capture_shadow(cwd, root, capture_labels)
+    dedup = _eval_dedup_shadow(cwd, root, dedup_labels)
     rules = _eval_rules(rule_labels)
     return {
         "duplicate_rate": duplicates["rate"],
@@ -533,6 +591,7 @@ def evaluate(
         "capture_recall": capture["recall"],
         "shadow_capture_precision": shadow_capture["precision"],
         "shadow_capture_recall": shadow_capture["recall"],
+        "dedup_judge_agreement": dedup["agreement"],
         "rule_adherence": rules["rate"],
         "duplicates": {
             "source": duplicates["source"],
@@ -551,6 +610,11 @@ def evaluate(
             "false_negative": shadow_capture["false_negative"],
             "true_negative": shadow_capture["true_negative"],
         },
+        "dedup_judge": {
+            "total": dedup["total"],
+            "agreed": dedup["agreed"],
+            "false_supersedes": dedup["false_supersedes"],
+        },
         "rules": {"total": rules["total"], "adhered": rules["adhered"], "violated": rules["violated"]},
     }
 
@@ -565,6 +629,7 @@ def format_eval(result: dict[str, Any]) -> str:
     duplicates = result["duplicates"]
     capture = result["capture"]
     capture_shadow = result["capture_shadow"]
+    dedup = result["dedup_judge"]
     rules = result["rules"]
     lines = [
         f"duplicate rate: {_rate_text(result['duplicate_rate'])} "
@@ -577,6 +642,9 @@ def format_eval(result: dict[str, Any]) -> str:
         f"(tp {capture_shadow['true_positive']}, fp {capture_shadow['false_positive']})",
         f"shadow capture recall: {_rate_text(result['shadow_capture_recall'])} "
         f"(tp {capture_shadow['true_positive']}, fn {capture_shadow['false_negative']})",
+        f"dedup judge agreement: {_rate_text(result['dedup_judge_agreement'])} "
+        f"(agreed {dedup['agreed']}/{dedup['total']})",
+        f"dedup judge false supersedes: {dedup['false_supersedes']}",
         f"rule adherence: {_rate_text(result['rule_adherence'])} "
         f"({rules['adhered']}/{rules['total']})",
     ]

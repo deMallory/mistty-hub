@@ -1,0 +1,19 @@
+{
+  "target": "cli",
+  "input": [
+    "--cwd",
+    "@REPO@",
+    "eval",
+    "--dedup-labels",
+    "/vibe-home/labels/dedup.jsonl",
+    "--json"
+  ],
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/shadow.jsonl": "{\"event\": \"shadow_dedup\", \"at\": \"@TODAY@\", \"turn_id\": \"t1\", \"pair_id\": \"pair-a\", \"source\": \"store\", \"candidate_id\": null, \"candidate_hash\": \"a\", \"record_hash\": \"b\", \"candidate_statement\": \"Left A rule.\", \"record_statement\": \"Right A rule.\", \"jaccard\": 0.75, \"status\": \"ok\", \"verdict\": \"contradicts\", \"reason\": \"They disagree.\", \"model\": \"ministral-8b-latest\"}\n{\"event\": \"shadow_dedup\", \"at\": \"@TODAY@\", \"turn_id\": \"t1\", \"pair_id\": \"pair-b\", \"source\": \"store\", \"candidate_id\": null, \"candidate_hash\": \"c\", \"record_hash\": \"d\", \"candidate_statement\": \"Left B rule.\", \"record_statement\": \"Right B rule.\", \"jaccard\": 0.75, \"status\": \"ok\", \"verdict\": \"same\", \"reason\": \"They agree.\", \"model\": \"ministral-8b-latest\"}\n{\"event\": \"shadow_dedup\", \"at\": \"@TODAY@\", \"turn_id\": \"t1\", \"pair_id\": \"pair-c\", \"source\": \"store\", \"candidate_id\": null, \"candidate_hash\": \"e\", \"record_hash\": \"f\", \"candidate_statement\": \"Left C rule.\", \"record_statement\": \"Right C rule.\", \"jaccard\": 0.75, \"status\": \"error\", \"verdict\": null, \"reason\": \"\", \"model\": \"ministral-8b-latest\"}\n",
+    "labels/dedup.jsonl": "{\"pair_id\": \"pair-a\", \"verdict\": \"same\"}\n{\"left\": \"Right B rule.\", \"right\": \"Left B rule.\", \"verdict\": \"same\"}\n{\"pair_id\": \"pair-c\", \"verdict\": \"different\"}\n{\"pair_id\": \"missing\", \"left\": \"Other left.\", \"right\": \"Other right.\", \"verdict\": \"unsure\"}\n"
+  },
+  "expect": {
+    "exit_code": 0,
+    "stdout": "{\n  \"duplicate_rate\": null,\n  \"capture_precision\": null,\n  \"capture_recall\": null,\n  \"shadow_capture_precision\": null,\n  \"shadow_capture_recall\": null,\n  \"dedup_judge_agreement\": 0.25,\n  \"rule_adherence\": null,\n  \"duplicates\": {\n    \"source\": \"candidates\",\n    \"total\": 0,\n    \"duplicates\": 0\n  },\n  \"capture\": {\n    \"true_positive\": 0,\n    \"false_positive\": 0,\n    \"false_negative\": 0,\n    \"true_negative\": 0\n  },\n  \"capture_shadow\": {\n    \"true_positive\": 0,\n    \"false_positive\": 0,\n    \"false_negative\": 0,\n    \"true_negative\": 0\n  },\n  \"dedup_judge\": {\n    \"total\": 4,\n    \"agreed\": 1,\n    \"false_supersedes\": 1\n  },\n  \"rules\": {\n    \"total\": 0,\n    \"adhered\": 0,\n    \"violated\": 0\n  }\n}\n"
+  }
+}

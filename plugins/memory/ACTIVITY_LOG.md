@@ -3,11 +3,21 @@
 Append newest first. One entry per meaningful action, with date, branch/commit when known,
 proof and Linear reference.
 
+## 2026-12-26 (Stage 3B dedup residue judge shadow mode)
+
+- Added `dedup_judge` config (`off` default, `shadow` opt-in) in both twins, plus `lib/dedup_judge.py/.ts`.
+- Judges unresolved pairs: current-turn contested candidates matched by the deterministic ladder or stored contested record, plus existing repo/global contested pairs whose `contested_with` points at another record. Candidate pairs first; one call per pair; max 5 pairs per turn; pairs already logged `ok` in `shadow.jsonl` are skipped, error rows retry later.
+- Input wraps redacted, 4000-code-point-bounded statements as untrusted JSON. Strict schema `{verdict: same|different|contradicts|unsure, reason: max 300}`; reason redacted, trimmed and bounded. Model defaults to `mistral_models.dedup` (Ministral 3 8B), task `dedup_judge`, prompt `dedup-judge-v1`.
+- Shadow entries use `shadow.jsonl` event `shadow_dedup` with pair id (sha256 of sorted content hashes), source, hashes, statements, rounded jaccard, status, verdict, reason and model. Store behavior is unchanged; both shadows are independently fail-open.
+- `eval --dedup-labels` (aliases `--dedup`, `--residue-labels`) adds `dedup_judge_agreement` and `dedup_judge` counts (`total`, `agreed`, `false_supersedes`), plus two human lines. Label matching uses pair id first, else order-independent normalized redacted statements.
+- Added recorded fixtures `dedup-same.json`, `dedup-different.json`, `dedup-contradicts.json`, `dedup-unsure.json`, and CLI fixture `eval-dedup.json`; new Python and JS tests (14 each) cover config, redaction/bounds, verdict normalization, pair id/request hash, store and candidate pairs, cap 5, skip/retry, cache-backed hook, eval and false supersedes. Updated docs, page, PORT, hooks.toml (memory-capture timeout 360 s) and ledger.
+- Earlier (this turn): merged the project ledger docs in PR #30 and Stage 3A capture shadow mode in PR #31; commented on Linear MTY-983.
+
 ## 2026-12-26 (Stage 3A capture classifier shadow mode)
 
 - Added `capture_classifier` config (`off` default, `shadow` opt-in) in both twins, plus `lib/capture_classifier.py/.ts`, `lib/shadow.py/.ts` and `shadow.jsonl` under the repo folder.
 - Gate call uses `mistral_models.triage` (default `mistral-5-nano`, task `capture_gate`, prompt `capture-gate-v1`, schema `{has_memory: boolean}`). Extraction uses `mistral_models.capture` (default `ministral-8b-latest`, task `capture_extract`, prompt `capture-extract-v1`) with the strict candidate schema, 5-candidate cap, redaction, slug fallback and dedup.
-- Shadow mode runs after deterministic capture, never changes the store, redacts and caps prompt text to 4000 code points, and records `ok`, `gate_false` or `error` rows with model names and typed candidates. The memory-capture hook timeout is 100 seconds for shadow mode.
+- Shadow mode runs after deterministic capture, never changes the store, redacts and caps prompt text to 4000 code points, and records `ok`, `gate_false` or `error` rows with model names and typed candidates. The memory-capture hook timeout was 100 seconds for 3A shadow mode (raised to 360 s for Stage 3B).
 - `eval --capture-labels` now adds `shadow_capture_precision`, `shadow_capture_recall` and `capture_shadow` counts in JSON and two shadow lines in human output.
 - Added recorded fixtures `capture-gate-true.json`, `capture-gate-false.json`, `capture-extract.json`; new Python and JS tests (12 Python, 11 JS) cover config, redaction/bounds, normalization, gate/extract paths, errors, cache-backed hook integration, eval and prune; existing eval fixtures now stage `shadow.jsonl` and expect shadow metrics.
 - Updated both READMEs, EXAMPLES, PORT, plugin page, hooks.toml, and the ledger docs. Active capture writes remain gated on David-confirmed labels.

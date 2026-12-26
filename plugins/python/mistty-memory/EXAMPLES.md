@@ -56,7 +56,7 @@ Stage 3A adds `capture_classifier` to `config.json`. It defaults to `"off"`. Set
 {"capture_classifier": "shadow"}
 ```
 
-Shadow mode never changes the store. Each main-session turn appends one entry to `$VIBE_HOME/mistty-hub/memory/<repo-hash>/shadow.jsonl` with status `ok`, `gate_false` or `error`, the model names and up to five redacted typed candidates. The prompt is redacted and capped at 4000 code points before sending; a gate failure skips extraction; an extraction failure logs `status: "error"` and leaves the deterministic result alone. Each model call logs a secret-free `model_call` row, and `MISTRAL_API_KEY` or `mistral_api_key` in `config.json` is required unless the answer is cached. The memory capture hook timeout is 100 seconds in shadow mode to cover two bounded calls.
+Shadow mode never changes the store. Each main-session turn appends one entry to `$VIBE_HOME/mistty-hub/memory/<repo-hash>/shadow.jsonl` with status `ok`, `gate_false` or `error`, the model names and up to five redacted typed candidates. The prompt is redacted and capped at 4000 code points before sending; a gate failure skips extraction; an extraction failure logs `status: "error"` and leaves the deterministic result alone. Each model call logs a secret-free `model_call` row, and `MISTRAL_API_KEY` or `mistral_api_key` in `config.json` is required unless the answer is cached. The memory capture hook timeout is 360 seconds in shadow mode to cover the Stage 3A capture calls and up to five Stage 3B dedup judge calls.
 
 `eval --capture-labels FILE` scores deterministic capture and shadow capture against the same labels. The JSON output adds `shadow_capture_precision`, `shadow_capture_recall` and `capture_shadow` counts; the human output adds two shadow lines:
 
@@ -66,6 +66,34 @@ shadow capture recall: 0.3333 (tp 1, fn 2)
 ```
 
 Shadow predictions are compared by candidate id or normalized redacted statement. The shadow gate for active capture writes is in `plugins/memory/STAGE3.md`.
+
+## Dedup residue judge shadow mode (Stage 3B)
+
+Stage 3B adds `dedup_judge` to `config.json`. It defaults to `"off"`. Set it to `"shadow"` to send unresolved contested pairs to `mistral_models.dedup` (default Ministral 3 8B) and log the verdict to `shadow.jsonl`:
+
+```json
+{"dedup_judge": "shadow"}
+```
+
+The judge looks at current-turn candidates whose deterministic verdict is `contested`, then existing contested pairs in the repo and global stores. Candidate pairs come first. Each pair is sent once per turn, at most five pairs per turn, and a pair already logged with status `ok` is skipped. Both statements are redacted and capped at 4000 code points; the prompt treats them as untrusted data. The strict reply schema is `{"verdict": "same|different|contradicts|unsure", "reason": "..."}`; the reason is redacted and capped at 300 characters.
+
+Shadow mode never changes the store. Each row in `shadow.jsonl` has event `shadow_dedup`, `pair_id`, source, hashes, redacted statements, deterministic jaccard, status, verdict, reason and model. An error row has `verdict: null` and retries on a later turn.
+
+`eval --dedup-labels FILE` scores shadow verdicts against confirmed residue labels. A label row has `verdict` from `same`, `different`, `contradicts` or `unsure`, plus either `pair_id` or `left` and `right` statements:
+
+```text
+{"pair_id": "998cd14ce719ad01", "verdict": "contradicts"}
+{"left": "Run only targeted tests.", "right": "Always run the whole suite.", "verdict": "same"}
+```
+
+The JSON output adds `dedup_judge_agreement` and `dedup_judge` counts (`total`, `agreed`, `false_supersedes`); the human output adds:
+
+```text
+dedup judge agreement: 0.7500 (agreed 3/4)
+dedup judge false supersedes: 0
+```
+
+The shadow gate and active rule are in `plugins/memory/STAGE3.md`.
 
 ## Why it works this way
 

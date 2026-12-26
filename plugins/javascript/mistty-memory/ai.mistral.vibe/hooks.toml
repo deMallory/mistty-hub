@@ -14,7 +14,8 @@ command = "node \"${PLUGIN_ROOT}/hooks/memory-session-start.ts\""
 # on (the default), admits each candidate through Store.admit while logging
 # it to candidates.jsonl; set capture_auto_write false in config.json to wait
 # for the CLI's accept. Optional capture_classifier "shadow" runs the Stage 3A
-# gate and typed extraction after deterministic capture and logs shadow.jsonl.
+# gate and typed extraction after deterministic capture; dedup_judge "shadow"
+# runs the Stage 3B residue judge. Both log to shadow.jsonl only.
 
 [[hooks]]
 name = "memory-recall"
@@ -27,7 +28,7 @@ command = "node \"${PLUGIN_ROOT}/hooks/memory-recall.ts\""
 name = "memory-capture"
 type = "pre_agent"
 match = "main"
-timeout = 100
+timeout = 360
 command = "node \"${PLUGIN_ROOT}/hooks/memory-capture.ts\""
 
 # Rule checks: a rule with a check denies a breaking tool call on pre_tool,

@@ -10,7 +10,9 @@
  * CLI's accept, which still works for legacy candidates. A summary measure event
  * is appended to measures.jsonl, never the prompt text. When capture_classifier
  * is "shadow", the Stage 3A gate and typed extraction run after the
- * deterministic capture and append predictions to shadow.jsonl only.
+ * deterministic capture and append predictions to shadow.jsonl only. When
+ * dedup_judge is "shadow", the Stage 3B residue judge logs unresolved pair
+ * verdicts to shadow.jsonl only.
  *
  * A broken capture must never block a turn: every error exits 0 with no output,
  * and nothing ever goes to stdout, since a pre_agent stdout could reach the model.
@@ -19,7 +21,8 @@
 import { parentSessionId, projectDir, readEvent } from '../_shared/vibe-hook.ts';
 import { appendLog, applyCandidates, scoreTurn } from '../lib/capture.ts';
 import { captureShadow } from '../lib/capture-classifier.ts';
-import { captureAutoWrite, captureClassifier } from '../lib/config.ts';
+import { captureAutoWrite, captureClassifier, dedupJudge } from '../lib/config.ts';
+import { dedupShadow } from '../lib/dedup-judge.ts';
 import { recordCapture } from '../lib/measures.ts';
 import { Store, memoryRoot } from '../lib/memory-store.ts';
 
@@ -53,7 +56,19 @@ const main = async (): Promise<void> => {
   }
 
   if ('shadow' === captureClassifier(root)) {
-    await captureShadow(cwd, root, event.session_id, prompt, turnId);
+    try {
+      await captureShadow(cwd, root, event.session_id, prompt, turnId);
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
+    }
+  }
+
+  if ('shadow' === dedupJudge(root)) {
+    try {
+      await dedupShadow(cwd, root, event.session_id, entries, live, turnId);
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
+    }
   }
 };
 
