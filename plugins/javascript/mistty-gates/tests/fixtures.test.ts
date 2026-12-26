@@ -98,7 +98,7 @@ test('gate entry denies below the Node floor instead of failing open', () => {
     mkdirSync(join(repo, 'src'), { recursive: true });
     // Env-free seam: the prelude redefines the version field before the entry loads.
     const entryUrl = JSON.stringify(pathToFileURL(ENTRY).href);
-    const script = `Object.defineProperty(process.versions, 'node', { value: '24.1.0' }); await import(${entryUrl});`;
+    const script = `Object.defineProperty(process.versions, 'node', { value: '24.0.0' }); await import(${entryUrl});`;
     const done = spawnSync(process.execPath, [ '--input-type=module', '-e', script ], {
       encoding: 'utf8',
       env: { ...process.env, VIBE_HOME: home },
@@ -107,8 +107,31 @@ test('gate entry denies below the Node floor instead of failing open', () => {
     assert.equal(0, done.status);
     assert.deepStrictEqual(JSON.parse(done.stdout), {
       decision: 'deny',
-      reason: 'Refused: the gate needs Node 26.13.1 or newer (found v24.1.0).',
+      reason: 'Refused: the gate needs Node 24.1.0 or newer (found v24.0.0).',
     });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('gate entry runs at the shared Node floor when the gate is off', () => {
+  const root = mkdtempSync(join(tmpdir(), 'mistty-gates-floor-ok-'));
+
+  try {
+    const home = join(root, 'vibe-home');
+    const repo = join(root, 'repo');
+    mkdirSync(join(repo, 'src'), { recursive: true });
+    const entryUrl = JSON.stringify(pathToFileURL(ENTRY).href);
+    const script = `Object.defineProperty(process.versions, 'node', { value: '24.1.0' }); await import(${entryUrl});`;
+    const event = JSON.stringify({ cwd: repo, tool_name: 'file_system.bash', tool_input: { command: 'rm -rf src' } });
+    const done = spawnSync(process.execPath, [ '--input-type=module', '-e', script ], {
+      encoding: 'utf8',
+      env: { ...process.env, VIBE_HOME: home },
+      input: event,
+    });
+
+    assert.equal(0, done.status, done.stderr);
+    assert.equal('', done.stdout.trim());
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

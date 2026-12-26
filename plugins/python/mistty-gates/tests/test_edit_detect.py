@@ -17,6 +17,7 @@ from edit_detect import (  # noqa: E402
     ToolCall,
     commit_marker_refusal,
     is_mutation,
+    is_test_path,
     read_call,
     touches_secret,
 )
@@ -74,6 +75,11 @@ WRITING_FILTERS = [
     "sed --in-place 's/old/new/' notes.md",
     "sed --in-place=.bak 's/old/new/' notes.md",
     "sed -ni 's/a/b/' notes.md",
+    "sed -n '1s/.*/PWNED/w src/app.py' notes.md",
+    "sed 'W /tmp/out' notes.md",
+    "sed '1e echo hi' notes.md",
+    "sed 's/old/new/e' notes.md",
+    "sed -e 's/a/b/w out' notes.md",
     "sort -o sorted.txt names.txt",
     "sort --output=sorted.txt names.txt",
     "sort -o/tmp/sorted.txt names.txt",
@@ -148,6 +154,15 @@ class ToolEdits(unittest.TestCase):
     def test_a_shell_without_a_command_is_an_edit(self) -> None:
         self.assertTrue(is_mutation(call("file_system.bash")))
 
+    def test_a_malformed_tool_name_with_work_fails_closed(self) -> None:
+        found = read_call({
+            "cwd": str(CWD),
+            "tool_name": ["file_system.bash"],
+            "tool_input": {"command": "rm -rf src"},
+        })
+        assert found is not None
+        self.assertTrue(is_mutation(found))
+
 
 class Secrets(unittest.TestCase):
     def test_secret_paths_and_commands(self) -> None:
@@ -163,6 +178,48 @@ class Secrets(unittest.TestCase):
     def test_an_env_override_does_not_hide_a_secret(self) -> None:
         found = call("process.start", "cat .env", env={"LANG": "C"})
         self.assertTrue(touches_secret(found))
+
+    def test_secret_redirects_globs_and_symlinks(self) -> None:
+        for command in (
+            "cat<.env",
+            "echo x>.env",
+            "cat .en?",
+            "cat *env*",
+            "cat *.pem",
+            "cat ./src/../.env",
+            "cat >.env.local",
+            'cat ".env"',
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(touches_secret(call("file_system.bash", command)))
+        with tempfile.TemporaryDirectory() as plain:
+            root = Path(plain)
+            (root / "src").mkdir()
+            (root / ".env").write_text("TOKEN=x")
+            (root / "tests").mkdir()
+            (root / "tests" / "test_app.py").write_text("x = 1")
+            (root / "src" / "app.py").write_text("x = 1")
+            (root / "cfg.txt").symlink_to(root / ".env")
+            (root / "test_alias.py").symlink_to(root / "src" / "app.py")
+            (root / "src" / "test_link.py").symlink_to(root / "tests" / "test_app.py")
+            found = read_call({
+                "cwd": str(root),
+                "tool_name": "file_system.read_file",
+                "tool_input": {"file_path": "cfg.txt"},
+            })
+            assert found is not None
+            self.assertTrue(touches_secret(found))
+            found_cmd = read_call({
+                "cwd": str(root),
+                "tool_name": "file_system.bash",
+                "tool_input": {"command": "cat cfg.txt"},
+            })
+            assert found_cmd is not None
+            self.assertTrue(touches_secret(found_cmd))
+            self.assertFalse(is_test_path(root / "tests" / ".." / "src" / "app.py"))
+            self.assertTrue(is_test_path(root / "tests" / "test_app.py"))
+            self.assertFalse(is_test_path(root / "test_alias.py"))
+            self.assertTrue(is_test_path(root / "src" / "test_link.py"))
 
 
 def _git(cwd: Path, *args: str) -> None:
@@ -210,6 +267,14 @@ class Repositories(unittest.TestCase):
     def test_reads_elsewhere_stay_reads(self) -> None:
         self.assertFalse(self.shell(f"cd {self.root / 'scratch' / 'repo'} && ls"))
 
+    def test_repository_git_config_can_run_code_for_a_read_only_git_call(self) -> None:
+        config = self.root / "work" / ".git" / "config"
+        config.write_text("[core]\n\tpager = cat\n", encoding="utf-8")
+        self.assertTrue(self.shell("git status"))
+        self.assertTrue(self.shell(f"git -C {self.root / 'work'} show HEAD"))
+        config.write_text("[core]\n", encoding="utf-8")
+        self.assertFalse(self.shell("git status"))
+
 
 class ConflictMarkers(unittest.TestCase):
     def setUp(self) -> None:
@@ -242,6 +307,21 @@ class ConflictMarkers(unittest.TestCase):
     def test_a_global_option_cannot_hide_the_commit(self) -> None:
         self.stage("a.py", "<<<<<<< HEAD\ny\n=======\nz\n>>>>>>> b\n")
         self.assertIsNotNone(self.refusal("git -C . commit -m merge"))
+
+    def test_git_c_git_dir_and_work_tree_find_the_other_repo(self) -> None:
+        other = self.repo / "other"
+        other.mkdir()
+        _git(other, "init", "-q")
+        (other / "b.py").write_text("<<<<<<< HEAD\ny\n=======\nz\n>>>>>>> b\n")
+        _git(other, "add", "b.py")
+        self.assertEqual("a.py" in (self.refusal(f"git -C {other} commit -m merge") or ""), False)
+        self.assertIn("b.py", self.refusal(f"git -C {other} commit -m merge") or "")
+        self.assertIn(
+            "b.py",
+            self.refusal(
+                f"git --git-dir={other / '.git'} --work-tree={other} commit -m merge"
+            ) or "",
+        )
 
     def test_a_clean_commit_and_a_non_commit_pass(self) -> None:
         self.stage("a.py", "x = 1\n")

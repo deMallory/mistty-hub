@@ -259,7 +259,14 @@ class Gate(unittest.TestCase):
         attempts = [
             ("file_system.bash", {"command": "mistty-gov approve"}),
             ("process.start", {"command": "python3 ~/.vibe/plugins/mistty-gates/bin/mistty-gov.py approve"}),
+            ("file_system.bash", {"command": 'm"istty"-gov mode dev'}),
+            ("file_system.bash", {"command": "env approve plan"}),
+            ("file_system.bash", {"command": "command approve plan"}),
+            ("file_system.bash", {"command": "cd . && approve plan tests"}),
+            ("file_system.bash", {"command": f"{PLUGIN / 'bin' / 'approve'} mode dev"}),
+            ("file_system.bash", {"command": f"sed -n '1e {PLUGIN / 'bin' / 'approve'} plan' plan.md"}),
             ("file_system.bash", {"command": "cat ~/.vibe/mistty-hub/gates/x.json"}),
+            ("file_system.bash", {"command": f"cd {gates.state_dir()} && cat {state_file.name}"}),
             ("file_system.write_file", {"file_path": str(state_file), "content": "{}"}),
         ]
         for mode in (None, "work", "dev"):
@@ -268,6 +275,71 @@ class Gate(unittest.TestCase):
             for tool, tool_input in attempts:
                 with self.subTest(mode=mode, tool=tool, tool_input=tool_input):
                     self.assertIn("only the user", self.reply(tool, **tool_input) or "")
+
+    def test_approve_shim_prepends_the_approve_verb(self) -> None:
+        plugins = self.home / "plugins"
+        plugins.mkdir(parents=True)
+        os.symlink(PLUGIN, plugins / "mistty-gates")
+        self.set_mode("work")
+        env = {**os.environ, "VIBE_HOME": str(self.home)}
+        shim = PLUGIN / "bin" / "approve"
+        done = subprocess.run(
+            [str(shim), "plan"],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertIn("plan", gates.load(self.repo).approved)
+        self.gov("mode", "work")
+        done = subprocess.run(
+            [str(shim)],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual(("plan", "tests"), gates.load(self.repo).approved)
+
+    def test_plan_symlink_does_not_open_source_writes(self) -> None:
+        self.set_mode("work")
+        (self.repo / "src" / "app.py").write_text("x = 1")
+        (self.repo / "plan.md").symlink_to(self.repo / "src" / "app.py")
+        self.assertIn("approves the plan", self.write("plan.md") or "")
+        self.assertIn("approves the plan", self.write("src/app.py") or "")
+
+    def test_a_compound_command_needs_every_shared_class_lease(self) -> None:
+        self.set_mode("work", "plan", "tests")
+        command = "git stash -u && git reset --hard && git push --force"
+        gates.grant_lease(gates.project_key(self.repo), "stash")
+        self.assertIn("yes reset", self.reply("file_system.bash", command=command) or "")
+        gates.grant_lease(gates.project_key(self.repo), "reset")
+        self.assertIn("yes push", self.reply("file_system.bash", command=command) or "")
+        gates.grant_lease(gates.project_key(self.repo), "push")
+        self.assertIsNone(self.reply("file_system.bash", command=command))
+        self.assertIn("yes stash", self.reply("file_system.bash", command=command) or "")
+
+    def test_a_malformed_tool_name_does_not_fail_open(self) -> None:
+        self.set_mode("work")
+        self.assertIn("approves the plan", self.reply(["file_system.bash"], command="rm -rf src") or "")
+        self.assertIn("approves the plan", self.reply(["file_system.write_file"], file_path="src/app.py") or "")
+
+    def test_cli_output_strips_ansi_escapes(self) -> None:
+        self.set_mode("work")
+        (self.repo / "plan.md").write_text(
+            "# \x1b[31mPlan\x1b[0m\n- [ ] \x1b]8;;https://x\x07link\x1b]8;;\x07\n",
+            encoding="utf-8",
+        )
+        output = self.gov("plan")
+        self.assertNotIn("\x1b", output)
+        self.assertIn("Plan", output)
+        self.gov("mode", "debug")
+        self.gov("root-cause", "bad\x1b[31m", "cause")
+        self.assertNotIn("\x1b", self.gov("status"))
 
 
 if __name__ == "__main__":

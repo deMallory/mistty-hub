@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -238,6 +238,22 @@ test('the real defaults write the Python twin\'s bytes for three states', () => 
     assert.equal(readFileSync(store.statePath('/proj/alpha'), 'utf8'), alpha);
     assert.equal(readFileSync(store.statePath('/proj/beta'), 'utf8'), beta);
     assert.equal(readFileSync(store.statePath('/proj/gamma'), 'utf8'), gamma);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('the real defaults write state and leases 0600 with unique temp names', () => {
+  const home = mkdtempSync(join(tmpdir(), 'gates-mode-test-'));
+
+  try {
+    const store = new StateStore({ home });
+    const statePath = store.save(state('/proj/alpha', 'work'));
+    const leasePath = store.grantLease('/proj/alpha', 'stash');
+
+    assert.equal(statSync(statePath).mode & 0o777, 0o600);
+    assert.equal(statSync(leasePath).mode & 0o777, 0o600);
+    assert.deepEqual(readdirSync(home).filter(name => name.endsWith('.tmp')), []);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

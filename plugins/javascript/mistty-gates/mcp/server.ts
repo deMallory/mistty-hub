@@ -4,11 +4,10 @@
  * JSON-RPC answers, same tool, same description word for word.
  *
  * Vibe runs a plugin's MCP server in the session's read-only copy of the
- * plugin and gives it nothing about the session but PLUGIN_DATA
- * (`.../plugins/data/<session_id>/<plugin>`). The mode-banner hook therefore
- * writes the session folder to $PLUGIN_DATA/session-folder on every pre_agent
- * turn, and this server reads that file: it loads the gate state for that
- * folder and answers with the mode the gate hook enforces there. No state
+ * plugin and gives it no cwd. The mode-banner hook therefore writes the
+ * session folder to <VIBE_HOME>/mistty-hub/gates/session-folder on every
+ * pre_agent turn, and this server reads that file: it loads the gate state for
+ * that folder and answers with the mode the gate hook enforces there. No state
  * file means off; no session folder yet means unknown, never off. The server
  * has no code path that writes state, so the model cannot open its own gate
  * through it. The model sees the tool as `mcp_gates.mistty_mode`.
@@ -49,14 +48,8 @@ const pyToolRepr = (value: unknown): string => {
 
 /** The folder the mode-banner hook recorded for this session, or null. */
 const sessionFolder = (): string | null => {
-  const data = process.env.PLUGIN_DATA;
-
-  if (!data) {
-    return null;
-  }
-
   try {
-    const text = fs.readFileSync(path.join(data, 'session-folder'), 'utf8').trim();
+    const text = fs.readFileSync(path.join(stateHome(process.env.VIBE_HOME), 'session-folder'), 'utf8').trim();
 
     return '' === text ? null : text;
   } catch {

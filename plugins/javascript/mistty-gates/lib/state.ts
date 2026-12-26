@@ -6,7 +6,7 @@
  * entry reads the environment.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -137,9 +137,22 @@ export class StateStore {
     return {
       readFile: path => readFileSync(path, 'utf8'),
       writeFileAtomic: (path, text) => {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(`${path}.tmp`, text, 'utf8');
-        renameSync(`${path}.tmp`, path);
+        const folder = dirname(path);
+
+        mkdirSync(folder, { recursive: true, mode: 0o700 });
+        const temp = `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+
+        try {
+          writeFileSync(temp, text, { encoding: 'utf8', mode: 0o600 });
+          renameSync(temp, path);
+        } catch (error) {
+          try {
+            unlinkSync(temp);
+          } catch {
+            // The temp file never landed; nothing to clean.
+          }
+          throw error;
+        }
       },
       rename: (from, to) => {
         renameSync(from, to);
@@ -268,18 +281,61 @@ export class StateStore {
     return this.statePath(project).replace(/\.json$/, '.yes.json');
   }
 
-  /**
-   * Writes the user's yes for one class, replacing any earlier one. One file
-   * per project, so a second yes never covers two classes. Write then rename,
-   * so a hook never reads half a file.
-   */
-  grantLease(project: string, cls: string): string {
+  /** Live lease entries from the project's lease file, old or new format. */
+  #leaseEntries(project: string): { class: string; created: number }[] {
+    let raw: unknown;
+
+    try {
+      raw = JSON.parse(this.#deps.readFile(this.leasePath(project)));
+    } catch {
+      return [];
+    }
+
+    let items: unknown[];
+
+    if (isRecord(raw) && Array.isArray(raw.leases)) {
+      items = raw.leases;
+    } else if (isRecord(raw) && 'class' in raw) {
+      items = [ raw ];
+    } else {
+      return [];
+    }
+    const now = Date.now() / MILLIS_PER_SECOND;
+
+    return items.flatMap(item => {
+      if (!isRecord(item) || 'string' !== typeof item.class) {return []}
+      const created = item.created;
+
+      if ('number' !== typeof created || !Number.isFinite(created)) {return []}
+
+      if (now - created > LEASE_SECONDS) {return []}
+
+      return [ { class: item.class, created } ];
+    });
+  }
+
+  /** Writes lease entries in the old single shape or the combined shape. */
+  #writeLeaseEntries(project: string, entries: { class: string; created: number }[]): void {
     const path = this.leasePath(project);
-    const payload = { project, class: cls, created: Date.now() / MILLIS_PER_SECOND };
+    const payload = 1 === entries.length
+      ? { project, class: (entries[0] as { class: string }).class, created: (entries[0] as { created: number }).created }
+      : { project, leases: entries };
 
     this.#deps.writeFileAtomic(path, dumpState(payload));
+  }
 
-    return path;
+  /**
+   * Writes the user's yes for one class, keeping other live yeses. Leases
+   * share one file per project, so several yeses can stand together and a
+   * compound command needs one for every shared class it reaches.
+   */
+  grantLease(project: string, cls: string): string {
+    const entries = this.#leaseEntries(project).filter(entry => entry.class !== cls);
+
+    entries.push({ class: cls, created: Date.now() / MILLIS_PER_SECOND });
+    this.#writeLeaseEntries(project, entries);
+
+    return this.leasePath(project);
   }
 
   /**
@@ -287,38 +343,44 @@ export class StateStore {
    * missing, damaged or foreign lease reads as no lease, so the gate asks.
    */
   leased(folder: string, cls: string): boolean {
-    let raw: unknown;
-
-    try {
-      raw = JSON.parse(this.#deps.readFile(this.leasePath(this.projectKey(folder))));
-    } catch {
-      return false;
-    }
-
-    if (!isRecord(raw) || raw.class !== cls) {return false}
-    const created = raw.created;
-
-    if ('number' !== typeof created || !Number.isFinite(created)) {return false}
-
-    return Date.now() / MILLIS_PER_SECOND - created <= LEASE_SECONDS;
+    return this.#leaseEntries(this.projectKey(folder)).some(entry => entry.class === cls);
   }
 
-  /**
-   * Takes the lease for one call: true for the call that renamed it. One
-   * rename, so exactly one of two racing calls is released. The `.used` file
-   * stays behind and never reads as a lease.
-   */
-  consumeLease(folder: string, cls: string): boolean {
-    if (!this.leased(folder, cls)) {return false}
+  /** Takes every named lease for one call, or none of them. */
+  consumeLeases(folder: string, classes: readonly string[]): boolean {
+    const project = this.projectKey(folder);
+    const entries = this.#leaseEntries(project);
+    const wanted = [ ...new Set(classes) ];
+    const live = new Set(entries.map(entry => entry.class));
 
-    const path = this.leasePath(this.projectKey(folder));
+    if (wanted.some(cls => !live.has(cls))) {return false}
+    const remaining = entries.filter(entry => !wanted.includes(entry.class));
+    const path = this.leasePath(project);
+
+    if (0 === remaining.length) {
+      try {
+        this.#deps.rename(path, `${path}.used`);
+      } catch {
+        return false;
+      }
+
+      return true;
+    }
 
     try {
-      this.#deps.rename(path, `${path}.used`);
+      this.#writeLeaseEntries(project, remaining);
     } catch {
       return false;
     }
 
     return true;
+  }
+
+  /**
+   * Takes the lease for one call: true for the call that consumed it. The
+   * `.used` file stays behind and never reads as a lease.
+   */
+  consumeLease(folder: string, cls: string): boolean {
+    return this.consumeLeases(folder, [ cls ]);
   }
 }

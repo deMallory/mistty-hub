@@ -8,6 +8,7 @@ import { readCall, type ToolCall } from '../../../../shared/javascript/call.ts';
 import {
   commitMarkerRefusal,
   isMutation,
+  isTestPath,
   touchesSecret,
 } from '../../../../shared/javascript/edit-detect.ts';
 
@@ -65,6 +66,11 @@ const WRITING_FILTERS = [
   'sed --in-place \'s/old/new/\' notes.md',
   'sed --in-place=.bak \'s/old/new/\' notes.md',
   'sed -ni \'s/a/b/\' notes.md',
+  'sed -n \'1s/.*/PWNED/w src/app.py\' notes.md',
+  'sed \'W /tmp/out\' notes.md',
+  'sed \'1e echo hi\' notes.md',
+  'sed \'s/old/new/e\' notes.md',
+  'sed -e \'s/a/b/w out\' notes.md',
   'sort -o sorted.txt names.txt',
   'sort --output=sorted.txt names.txt',
   'sort -o/tmp/sorted.txt names.txt',
@@ -149,6 +155,55 @@ test('secret paths and commands', () => {
 test('an env override does not hide a secret', () => {
   const found = call('process.start', 'cat .env', { env: { LANG: 'C' } });
   assert.ok(touchesSecret(found));
+});
+
+test('secret redirects, globs and symlinks', () => {
+  for (const command of [
+    'cat<.env', 'echo x>.env', 'cat .en?', 'cat *env*', 'cat *.pem',
+    'cat ./src/../.env', 'cat >.env.local', 'cat ".env"',
+  ]) {assert.ok(touchesSecret(call('file_system.bash', command)), command)}
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-secret-ts-'));
+  try {
+    fs.mkdirSync(path.join(root, 'src'));
+    fs.mkdirSync(path.join(root, 'tests'));
+    fs.writeFileSync(path.join(root, '.env'), 'TOKEN=x');
+    fs.writeFileSync(path.join(root, 'src', 'app.py'), 'x = 1');
+    fs.writeFileSync(path.join(root, 'tests', 'test_app.py'), 'x = 1');
+    fs.symlinkSync(path.join(root, '.env'), path.join(root, 'cfg.txt'));
+    fs.symlinkSync(path.join(root, 'src', 'app.py'), path.join(root, 'test_alias.py'));
+    fs.symlinkSync(path.join(root, 'tests', 'test_app.py'), path.join(root, 'src', 'test_link.py'));
+    const pathCall = readCall({
+      cwd: root,
+      tool_name: 'file_system.read_file',
+      tool_input: { file_path: 'cfg.txt' },
+    }) as ToolCall;
+
+    assert.ok(touchesSecret(pathCall));
+    const cmdCall = readCall({
+      cwd: root,
+      tool_name: 'file_system.bash',
+      tool_input: { command: 'cat cfg.txt' },
+    }) as ToolCall;
+
+    assert.ok(touchesSecret(cmdCall));
+    assert.ok(!isTestPath(path.join(root, 'tests', '..', 'src', 'app.py')));
+    assert.ok(isTestPath(path.join(root, 'tests', 'test_app.py')));
+    assert.ok(!isTestPath(path.join(root, 'test_alias.py')));
+    assert.ok(isTestPath(path.join(root, 'src', 'test_link.py')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a malformed tool name with work fails closed', () => {
+  const found = readCall({
+    cwd: CWD,
+    tool_name: [ 'file_system.bash' ],
+    tool_input: { command: 'rm -rf src' },
+  }) as ToolCall;
+
+  assert.ok(isMutation(found));
 });
 
 const makeTree = (): { root: string; cleanup: () => void } => {
@@ -261,6 +316,29 @@ test('a global option cannot hide the commit', () => {
     fs.writeFileSync(path.join(repo, 'a.py'), '<<<<<<< HEAD\ny\n=======\nz\n>>>>>>> b\n');
     git(repo, 'add', 'a.py');
     assert.notEqual(commitMarkerRefusal(markerCall(repo, 'git -C . commit -m merge')), null);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('git -C, --git-dir and --work-tree find markers in the other repo', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-ts-repo-'));
+  try {
+    git(repo, 'init', '-q');
+    const other = path.join(repo, 'other');
+    fs.mkdirSync(other);
+    git(other, 'init', '-q');
+    fs.writeFileSync(path.join(other, 'b.py'), '<<<<<<< HEAD\ny\n=======\nz\n>>>>>>> b\n');
+    git(other, 'add', 'b.py');
+    const viaC = commitMarkerRefusal(markerCall(repo, `git -C ${other} commit -m merge`));
+    assert.notEqual(viaC, null);
+    assert.ok((viaC ?? '').includes('b.py'));
+    const viaGitDir = commitMarkerRefusal(markerCall(
+      repo,
+      `git --git-dir=${path.join(other, '.git')} --work-tree=${other} commit -m merge`,
+    ));
+    assert.notEqual(viaGitDir, null);
+    assert.ok((viaGitDir ?? '').includes('b.py'));
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }

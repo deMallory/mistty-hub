@@ -62,7 +62,7 @@ The banner the model sees on the same folder, from the work-mode banner fixture,
 Gates (mistty-gates): mode work, phase planning. Refused now: every edit but the plan, until the plan gate opens. The user opens it with `mistty-gov approve plan`. Never run mistty-gov yourself.
 ```
 
-Both test suites pin these answers, run from the hub checkout: the Python suite, 97 tests, of which 66 run the shared fixture folders (33 gate, 15 banner, 7 start, 11 server) and 31 are unit cases (19 detection, 12 gates.py); the Node suite, 127 tests over the same fixtures. Both pass. [16] [17] [23] The refusal text above also appears, character for character, in the plugin's own demo transcript. [5]
+Both test suites pin these answers, run from the hub checkout: the Python suite, 123 tests, of which 72 run the shared fixture folders (39 gate, 15 banner, 7 start, 11 server) and 51 are unit cases (23 detection, 26 gates.py, 2 shell policy); the Node suite, 151 tests over the same fixtures. Both pass. [16] [17] [23] The refusal text above also appears, character for character, in the plugin's own demo transcript. [5]
 
 ## How it works
 
@@ -104,7 +104,7 @@ One order, applied to every call: [9]
 
 | Step | Rule |
 | --- | --- |
-| 1 | Refuse any call whose command text contains `mistty-gov` or `mistty-hub/gates`, or whose first word is `approve` (the shim's name), or that writes under the state folder. This holds with the gate off and in dev mode |
+| 1 | Refuse any call whose command text contains `mistty-gov` or `mistty-hub/gates`, or that names the `approve` shim (including through quotes, env wrappers, or a `cd` into the state folder), or that writes under the state folder. This holds with the gate off and in dev mode |
 | 2 | The off state and dev mode allow everything from here on |
 | 3 | Refuse a call that touches a secret: a path named `.env`, `.envrc`, `id_rsa`, `id_ed25519`, `id_ecdsa` or `credentials.json`, a path ending `.pem`, `.key`, `.p12`, `.pfx` or `.kdbx`, or a command text matching the secret pattern. `.env.example`, `.env.sample` and `.env.template` are exempt [14] |
 | 4 | Refuse a `git commit` while `git diff --cached --check` reports a leftover conflict marker; any git error fails open, leaving the call to the gates alone [14] |
@@ -116,7 +116,7 @@ One order, applied to every call: [9]
 
 Four file-writer names are always edits: `file_system.write_file`, `file_system.edit`, and the bare `write_file` and `edit`. Two more are always edits because they write to a live process's input, which no gate can read: `process.write` and `process_write`. Four shell tool names are edits when their command mutates: `file_system.bash`, `bash`, `process.start` and `process_start`; a shell command with a custom environment or shell is an edit by definition, because the command text no longer says what runs. [14]
 
-A stdlib lexer (a small parser using only the standard library) splits the command into parts; any redirect, expansion, subshell, background job, compound statement or syntax it cannot read counts as an edit. Inside a part, the first word must be an exact match on a 26-name read-only list, or the call is an edit, so a prefix such as `./cat` counts as an edit. `git` is read-only only for `status`, `diff`, `log`, `show`, `blame` and `rev-parse`; `show` is checked with `log`'s rules and `blame` with `diff`'s. `rg --pre` and `rg --hostname-bin` run a program, so they count as edits. Every other read-only program goes through per-program option rules in a second file, 982 lines, that answers one question: does this option set write? [14] [15]
+A stdlib lexer (a small parser using only the standard library) splits the command into parts; any redirect, expansion, subshell, background job, compound statement or syntax it cannot read counts as an edit. Inside a part, the first word must be an exact match on a 26-name read-only list, or the call is an edit, so a prefix such as `./cat` counts as an edit. `git` is read-only only for `status`, `diff`, `log`, `show`, `blame` and `rev-parse`; `show` is checked with `log`'s rules and `blame` with `diff`'s. `rg --pre` and `rg --hostname-bin` run a program, so they count as edits. Every other read-only program goes through per-program option rules in a second file, 1,262 lines, that answers one question: does this option set write? [14] [15]
 
 Test files pass in work mode before the tests gate: any path with a part named `test`, `tests` or `__tests__`, or a name starting `test_` or ending `_test.py`, `.test.ts`, `.spec.ts`, `.test.js` or `.spec.js`. [14] [9]
 
@@ -144,7 +144,7 @@ $VIBE_HOME/mistty-hub/gates/
 ├── <sha256(realpath) first 16 hex>.json    one per project folder
 │     { "project": "/abs/path", "mode": "work", "approved": ["plan"], "root_cause": "" }
 │     or, when the user ran off: { "project": "/abs/path", "off": true }
-└── session-folder                          absolute path of the last session's cwd, Python twin only
+└── session-folder                          absolute path of the last session's cwd, shared by both twins
 ```
 
 Writes go to a temporary file then an atomic rename, so a hook never reads half a file. The `off` marker is a two-key object written even when no state file existed, so a folder the user turned off stays off across sessions; a damaged file counts as review until the CLI rewrites it. A folder reached through a symlink shares its target's state, because the key is the realpath; a git worktree is a different path, so it starts fresh. [4] [9]
@@ -163,15 +163,14 @@ Only the user's CLI, `mistty-gov`, writes an approval; the `session_start` hook 
 
 A JavaScript twin (the same plugin rewritten in TypeScript) lives under `plugins/javascript/mistty-gates/`, same manifest `name` and `toolNamespace` (the manifest key naming the plugin's tool slot), same three bindings, same refusal wordings held as data, and the build checks the pair so one can replace the other. [19] [20] [21] [24]
 
-Three differences matter: [20] [8] [10] [22]
+Two differences matter: [20] [8] [10] [22]
 
 | Difference | Python | JavaScript |
 | --- | --- | --- |
 | `strict` | Not set: a timing-out or crashing gate allows when the gate is off | `strict = true`: an old Node crashes before the floor check runs, so the crash becomes a refusal instead of a pass |
-| Session-folder handoff | `$VIBE_HOME/mistty-hub/gates/session-folder`, one file per home, last writer wins | `$PLUGIN_DATA/session-folder`, which belongs to the installed plugin since Vibe 3.2.0, so the tool can name an earlier session's folder |
-| Node floor | Not applicable | Below 26.13.1 the entry denies with a readable reason; the floor lives in two constants that can drift |
+| Node floor | Not applicable | Below 24.1.0 the entry denies with a readable reason; the floor lives in the shared `node-floor` module vendored into both copies of the gate entry |
 
-Both twins refuse exactly the same calls on the shared fixtures. The twin's CLI matches the Python one verb for verb; its usage line omits the `plan` verb it implements. [17] [23]
+Both twins hand the session folder to the MCP server through `$VIBE_HOME/mistty-hub/gates/session-folder`, one file per home, written atomically with owner-only permissions. Both twins refuse exactly the same calls on the shared fixtures. The twin's CLI matches the Python one verb for verb. [17] [23]
 
 ## Why a homemade plugin
 
@@ -216,8 +215,8 @@ What the plugin chose on purpose, each with the finding behind it:
 | The staged-marker gate in every mode that is on, via `git diff --cached --check` [14] | The 01:20:50 incident: only the build caught the markers |
 | The stdlib lexer, fail-closed, with pure read filters (`uniq`, `tr`, `cut`, `jq`) allowed [14] | tree-sitter was unavailable at hook run time [35]; the 2.x gate misclassified read-only pipelines 6 of 7 times until the filters were added |
 | `mistty_mode` is read-only, takes no arguments, writes nothing [13] | A tool that sets the mode "lets the model loosen its own gate" |
-| The banner hands the MCP server the session folder through a file; Python moved it off `PLUGIN_DATA`, the twin still uses it [10] [22] | `PLUGIN_DATA` belongs to the installed plugin, not to a session, since Vibe 3.2.0 [2] |
-| The twin's gate hook is `strict` with a Node floor of 26.13.1 [20] | An old Node crashes before the floor check; strict turns that crash into a refusal; sessions on Node 24 made the floor real |
+| The banner hands the MCP server the session folder through a file in `$VIBE_HOME/mistty-hub/gates/` [10] [22] | `PLUGIN_DATA` belongs to the installed plugin, not to a session, since Vibe 3.2.0 [2] |
+| The twin's gate hook is `strict` with a Node floor of 24.1.0 [20] | An old Node crashes before the floor check; strict turns that crash into a refusal; the floor matches the Node 24 sessions Vibe runs on |
 | No knowledge folder ships; the modes explainer is `MODES.md` at the plugin root [4] [6] | The catalog planned a knowledge rewrite ("Rewrite as one gates explainer", 31 KB) [34]; what shipped is a plugin-root doc the README links [3] |
 
 The port issue also names a second reason the plugin exists: it is the hardest packaging in the hub and the fullest exercise of the pipeline, from vendored detection to twin parity. [34]
@@ -255,7 +254,6 @@ Public git history starts at the plant commit; the build order before it lives i
 | It cannot tell whether a plan is any good | The gate checks that a plan file was written, not what it says [9] |
 | It works per folder path, so a worktree starts fresh | The key is the folder's realpath [9] |
 | It has no ask channel | Vibe's `pre_tool` has no ask; approval must come from outside the model's tools [1] [35] |
-| The JavaScript twin's MCP tool can point at another session | Its handoff still uses `PLUGIN_DATA`, which belongs to the installed plugin since Vibe 3.2.0 [22] [2] |
 | A timing-out gate allows the call on the Python twin | `strict` is not set [8] |
 | The mode documentation is a file, not knowledge | `MODES.md` sits at the plugin root and Vibe does not offer it to the model [4] |
 

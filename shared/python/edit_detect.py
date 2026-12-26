@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from shell_policy import (  # noqa: E402
     analyze_shell_command_policy,
     git_repository_identity,
+    git_repository_requires_approval,
 )
 
 # Qualified 3.1.4 names, plus the names the model calls them by, so a replayed or
@@ -51,9 +52,25 @@ _SECRET_NAMES = frozenset({
 _SECRET_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".kdbx")
 _SECRET_NAME_OK = frozenset({".env.example", ".env.sample", ".env.template"})
 _SECRET_IN_COMMAND = re.compile(
-    r"(?:^|[\s/\\\"'=])(\.env(?:\.[\w-]+)?|id_rsa|id_ed25519|id_ecdsa|credentials\.json"
-    r"|[\w.-]+\.(?:pem|key|p12|pfx|kdbx))(?=$|[\s/\\\"'])",
+    r"(?:^|[\s/\\\"'=<>`|;&()])(\.env(?:\.[\w-]+)?|id_rsa|id_ed25519|id_ecdsa"
+    r"|credentials\.json|[\w.-]+\.(?:pem|key|p12|pfx|kdbx))(?=$|[\s/\\\"'=<>`|;&()])",
     re.IGNORECASE,
+)
+_SECRET_GLOB_SAMPLES = (
+    ".env",
+    ".env.local",
+    ".env.a",
+    ".env1",
+    ".envrc",
+    "id_rsa",
+    "id_ed25519",
+    "id_ecdsa",
+    "credentials.json",
+    "a.pem",
+    "a.key",
+    "a.p12",
+    "a.pfx",
+    "a.kdbx",
 )
 
 _READ_ONLY = frozenset({
@@ -190,6 +207,9 @@ def resolve(path: str, cwd: Path) -> Path:
 def is_mutation(call: ToolCall) -> bool:
     if call.tool in _ALWAYS_MUTATING or call.tool in _FILE_WRITERS:
         return True
+    if not call.tool:
+        # A missing or malformed tool name fails closed when it names work.
+        return bool(call.paths) or call.command is not None
     if call.tool not in _SHELLS:
         return False
     if call.command is None or call.overridden:
@@ -217,10 +237,14 @@ def shell_mutates(command: str, *, cwd: Path, shell_cwd: Path) -> bool:
         cwd_unknown = _follow_cd(tokens, possible_cwds) or cwd_unknown
         if command_mutates(tokens):
             return True
-        if tokens[0] == "git" and (
-            cwd_unknown or not _same_repository(possible_cwds, cwd)
-        ):
-            return True
+        if tokens[0] == "git":
+            if cwd_unknown or not _same_repository(possible_cwds, cwd):
+                return True
+            if any(
+                git_repository_requires_approval(tokens, cwd=path)
+                for path in possible_cwds
+            ):
+                return True
     return False
 
 
@@ -232,16 +256,19 @@ def command_mutates(tokens: list[str]) -> bool:
     if program not in _READ_ONLY:
         return True
     if program == "git":
-        if not args or args[0] not in _READ_ONLY_GIT:
+        rest = _without_git_options(args)
+        if not rest or rest[0] not in _READ_ONLY_GIT:
             return True
-        tokens = ["git", _GIT_CHECKED_AS.get(args[0], args[0]), *args[1:]]
+        prefix_length = len(args) - len(rest)
+        checked_as = _GIT_CHECKED_AS.get(rest[0], rest[0])
+        tokens = ["git", *args[:prefix_length], checked_as, *rest[1:]]
     if program == "rg" and any(arg.partition("=")[0] in _RG_EXEC_OPTIONS for arg in args):
         return True
     return analyze_shell_command_policy(tokens).requires_approval
 
 
-def shared_class(call: ToolCall) -> str | None:
-    """The shared class a shell call reaches, or None when it stays in the worktree.
+def shared_classes(call: ToolCall) -> tuple[str, ...]:
+    """Every shared class a shell call reaches, in command order, without repeats.
 
     The seven classes reach past the session's own worktree, where another
     session may hold the branch, the worktree or the stash stack, so a session's
@@ -249,20 +276,27 @@ def shared_class(call: ToolCall) -> str | None:
     it is still a mutation, and the mode gates answer it.
     """
     if call.tool not in _SHELLS or call.command is None or call.overridden:
-        return None
+        return ()
     parts, _reasons = split_shell(call.command)
     if parts is None:
-        return None
+        return ()
+    found: list[str] = []
     for part in parts:
         try:
             tokens = shlex.split(part)
         except ValueError:
             continue
         program, args = _program(tokens)
-        found = _class_of(program, args)
-        if found is not None:
-            return found
-    return None
+        cls = _class_of(program, args)
+        if cls is not None and cls not in found:
+            found.append(cls)
+    return tuple(found)
+
+
+def shared_class(call: ToolCall) -> str | None:
+    """The first shared class a shell call reaches, or None when it stays local."""
+    classes = shared_classes(call)
+    return classes[0] if classes else None
 
 
 def _program(tokens: list[str]) -> tuple[str, list[str]]:
@@ -314,6 +348,14 @@ def _without_git_options(args: list[str]) -> list[str]:
         option, rest = rest[0], rest[1:]
         if option in _GIT_OPTIONS_WITH_VALUE and rest:
             rest = rest[1:]
+        elif len(option) > 2 and option.startswith((
+            "-C",
+            "-c",
+            "--git-dir=",
+            "--work-tree=",
+            "--namespace=",
+        )):
+            continue
     return rest
 
 
@@ -366,14 +408,27 @@ def touches_secret(call: ToolCall) -> bool:
         return True
     if call.command is None:
         return False
-    return any(
+    if any(
         match.group(1).lower() not in _SECRET_NAME_OK
         for match in _SECRET_IN_COMMAND.finditer(call.command)
-    )
+    ):
+        return True
+    for word in shell_words(call.command):
+        if _word_touches_secret(word):
+            return True
+        try:
+            candidate = Path(os.path.expanduser(word))
+            if not candidate.is_absolute():
+                candidate = call.shell_cwd / candidate
+            if is_secret(candidate):
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
 
 
-def is_secret(path: Path) -> bool:
-    name = path.name.lower()
+def _secret_name_is_secret(name: str) -> bool:
+    name = name.lower()
     if name in _SECRET_NAME_OK:
         return False
     if name in _SECRET_NAMES or name.startswith(".env"):
@@ -381,10 +436,124 @@ def is_secret(path: Path) -> bool:
     return name.endswith(_SECRET_SUFFIXES)
 
 
-def is_test_path(path: Path) -> bool:
-    if any(part.lower() in _TEST_DIR_NAMES for part in path.parts):
+def is_secret(path: Path) -> bool:
+    if _secret_name_is_secret(path.name):
         return True
-    name = path.name.lower()
+    return _secret_name_is_secret(_real(path).name)
+
+
+def _glob_matches(pattern: str, name: str) -> bool:
+    """Match one shell-style glob against a name, case folded."""
+    pattern = pattern.lower()
+    name = name.lower()
+    pieces: list[str] = ["^"]
+    index = 0
+    while index < len(pattern):
+        character = pattern[index]
+        if character == "*":
+            pieces.append(".*")
+            index += 1
+        elif character == "?":
+            pieces.append(".")
+            index += 1
+        elif character == "[":
+            end = index + 1
+            if end < len(pattern) and pattern[end] in "!^":
+                end += 1
+            if end < len(pattern) and pattern[end] == "]":
+                end += 1
+            while end < len(pattern) and pattern[end] != "]":
+                end += 1
+            if end >= len(pattern):
+                pieces.append(r"\[")
+                index += 1
+            else:
+                stuff = pattern[index + 1 : end]
+                if stuff.startswith("!"):
+                    stuff = "^" + stuff[1:]
+                elif stuff.startswith("^"):
+                    stuff = r"\^" + stuff[1:]
+                pieces.append("[" + stuff.replace("\\", "\\\\") + "]")
+                index = end + 1
+        else:
+            pieces.append(re.escape(character))
+            index += 1
+    pieces.append("$")
+    try:
+        return re.match("".join(pieces), name, re.DOTALL) is not None
+    except re.error:
+        return True
+
+
+def _word_touches_secret(word: str) -> bool:
+    candidates = [word]
+    if "=" in word:
+        candidates.append(word.rsplit("=", 1)[1])
+    for candidate in candidates:
+        name = re.split(r"[/\\]", candidate)[-1]
+        if not name:
+            continue
+        if _secret_name_is_secret(name):
+            return True
+        if any(mark in name for mark in "*?["):
+            if any(_glob_matches(name, sample) for sample in _SECRET_GLOB_SAMPLES):
+                return True
+    return False
+
+
+def shell_words(command: str) -> list[str]:
+    """Split shell text into unquoted words, cutting at operators and spaces."""
+    words: list[str] = []
+    current: list[str] = []
+    has_word = False
+    index = 0
+    length = len(command)
+    while index < length:
+        character = command[index]
+        if character in "'\"":
+            quote = character
+            index += 1
+            while index < length and command[index] != quote:
+                if (
+                    quote == '"'
+                    and command[index] == "\\"
+                    and index + 1 < length
+                    and command[index + 1] in '"\\$`'
+                ):
+                    current.append(command[index + 1])
+                    index += 2
+                    continue
+                current.append(command[index])
+                index += 1
+            if index < length:
+                index += 1
+            has_word = True
+            continue
+        if character == "\\" and index + 1 < length:
+            current.append(command[index + 1])
+            index += 2
+            has_word = True
+            continue
+        if character in " \t\r\n|&;<>()":
+            if has_word:
+                words.append("".join(current))
+                current = []
+                has_word = False
+            index += 1
+            continue
+        current.append(character)
+        index += 1
+        has_word = True
+    if has_word:
+        words.append("".join(current))
+    return words
+
+
+def is_test_path(path: Path) -> bool:
+    resolved = _real(path)
+    if any(part.lower() in _TEST_DIR_NAMES for part in resolved.parts):
+        return True
+    name = resolved.name.lower()
     return name.startswith("test_") or name.endswith((
         "_test.py",
         ".test.ts",
@@ -401,18 +570,80 @@ def all_under(paths: tuple[Path, ...], root: Path | None) -> bool:
     return all(_real(path).is_relative_to(base) for path in paths)
 
 
+_MARKER_CONTROL = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[PX^_][^\x1b]*\x1b\\|[@-_])|[\x00-\x1f\x7f]")
+
+
+def _plain_marker_name(name: str) -> str:
+    return _MARKER_CONTROL.sub("", name)
+
+
 def commit_marker_refusal(call: ToolCall) -> str | None:
     """Refuse a `git commit` while the staged content holds conflict markers.
 
     Git decides what a marker is, through `git diff --cached --check`. Any git
     error fails open: the call then answers to the gates alone.
     """
-    if call.command is None or _COMMIT.search(call.command) is None:
+    if call.command is None:
         return None
-    files = _staged_marker_files(call.shell_cwd)
+    invocations = _git_commit_invocations(call.command)
+    if not invocations:
+        return None
+    files: list[str] = []
+    for repo_options in invocations:
+        for file in _staged_marker_files(call.shell_cwd, repo_options):
+            if file not in files:
+                files.append(file)
     if not files:
         return None
-    return "Refused: conflict markers are staged in " + ", ".join(files)
+    cleaned = [_plain_marker_name(file) for file in files]
+    return "Refused: conflict markers are staged in " + ", ".join(cleaned)
+
+
+def _git_commit_invocations(command: str) -> list[list[str]]:
+    """The repository options of each `git ... commit` in the command text."""
+    parts, _reasons = split_shell(command)
+    if parts is None:
+        return [[]] if _COMMIT.search(command) is not None else []
+    invocations: list[list[str]] = []
+    for part in parts:
+        try:
+            tokens = shlex.split(part)
+        except ValueError:
+            continue
+        for index, token in enumerate(tokens):
+            if token != "git":
+                continue
+            repo_options: list[str] = []
+            cursor = index + 1
+            while cursor < len(tokens) and tokens[cursor].startswith("-"):
+                option = tokens[cursor]
+                if option == "-C" and cursor + 1 < len(tokens):
+                    repo_options.extend([option, tokens[cursor + 1]])
+                    cursor += 2
+                    continue
+                if option.startswith("-C") and len(option) > 2:
+                    repo_options.extend(["-C", option[2:]])
+                    cursor += 1
+                    continue
+                if option in {"--git-dir", "--work-tree"} and cursor + 1 < len(tokens):
+                    repo_options.extend([option, tokens[cursor + 1]])
+                    cursor += 2
+                    continue
+                if option.startswith(("--git-dir=", "--work-tree=")):
+                    repo_options.append(option)
+                    cursor += 1
+                    continue
+                if option in {"-c", "--namespace"} and cursor + 1 < len(tokens):
+                    cursor += 2
+                    continue
+                if option == "--":
+                    cursor += 1
+                    break
+                cursor += 1
+            if cursor < len(tokens) and tokens[cursor] == "commit":
+                invocations.append(repo_options)
+                break
+    return invocations
 
 
 def split_shell(command: str) -> tuple[list[str] | None, list[str]]:
@@ -605,10 +836,10 @@ def _same_repository(possible_cwds: set[Path], cwd: Path) -> bool:
     return all(git_repository_identity(path) == session for path in possible_cwds)
 
 
-def _staged_marker_files(cwd: Path) -> list[str]:
+def _staged_marker_files(cwd: Path, repo_options: list[str] | None = None) -> list[str]:
     try:
         completed = subprocess.run(
-            ["git", "diff", "--cached", "--check"],
+            ["git", *(repo_options or ()), "diff", "--cached", "--check"],
             cwd=cwd,
             capture_output=True,
             text=True,
