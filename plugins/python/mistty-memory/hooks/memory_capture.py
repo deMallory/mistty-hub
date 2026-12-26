@@ -3,10 +3,11 @@
 Runs on pre_agent in main sessions, because that event carries the prompt; a
 subagent turn is skipped. Each sentence of the prompt that matches a signal
 (remember, a correction verb, a rule shape, a quoted path or a URL) becomes a
-candidate and runs the dedup ladder against the live records. Candidates
-append to candidates.jsonl next to the repo's store; the store itself is never
-written here. The user confirms one with the CLI's accept, which goes through
-the add path.
+candidate and runs the dedup ladder against the live records. With
+capture_auto_write on (the default) each candidate goes through Store.admit
+and is logged with its action and verdict; with it off candidates wait for the
+CLI's accept, which still works for legacy candidates. A summary measure event
+is appended to measures.jsonl, never the prompt text.
 
 A broken capture must never block a turn: every error exits 0 with no output,
 and nothing ever goes to stdout, since a pre_agent stdout could reach the model.
@@ -24,7 +25,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
-from capture import append_log, score_turn  # noqa: E402
+from capture import append_log, apply_candidates, score_turn  # noqa: E402
+from config import capture_auto_write  # noqa: E402
+from measures import record_capture  # noqa: E402
 from memory_store import Store  # noqa: E402
 from vibe_hook import parent_session_id, project_dir, read_event  # noqa: E402
 
@@ -43,7 +46,10 @@ def main() -> None:
     live = Store.for_scope("repo", cwd).records() + Store.for_scope("global", cwd).records()
     entries = score_turn(prompt, live, turn_id)
     if entries:
+        auto_write = capture_auto_write()
+        apply_candidates(cwd, entries, auto_write=auto_write)
         append_log(cwd, entries)
+        record_capture(cwd, event.get("session_id"), entries, auto_write=auto_write)
 
 
 if __name__ == "__main__":

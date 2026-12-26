@@ -1,0 +1,3 @@
+{"event": "capture", "date": "@TODAY@", "repo": "@REPO_HASH@", "session_id": "s1", "count": 2, "auto_write": true, "verdicts": {"new": 1, "resighting": 1}, "actions": {"stored": 1, "resighted": 1}}
+{"event": "recall", "date": "@TODAY@", "repo": "@REPO_HASH@", "session_id": "s1", "count": 3}
+{"event": "rule_denial", "date": "@TODAY@", "repo": "@REPO_HASH@", "session_id": "s1", "count": 1, "rules": ["rule/repo/release-notes"]}

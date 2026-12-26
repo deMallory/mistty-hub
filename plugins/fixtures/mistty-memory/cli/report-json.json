@@ -1,0 +1,17 @@
+{
+  "target": "cli",
+  "input": [
+    "--cwd",
+    "@REPO@",
+    "report",
+    "--json"
+  ],
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/records.jsonl": "@state/record-release-notes.jsonl",
+    "mistty-hub/memory/measures.jsonl": "@state/measures-sample.jsonl"
+  },
+  "expect": {
+    "exit_code": 0,
+    "stdout": "{\n  \"store\": {\n    \"repo\": {\n      \"total\": 1,\n      \"current\": 1,\n      \"contested\": 0,\n      \"superseded\": 0,\n      \"live\": 1\n    },\n    \"global\": {\n      \"total\": 0,\n      \"current\": 0,\n      \"contested\": 0,\n      \"superseded\": 0,\n      \"live\": 0\n    },\n    \"total\": {\n      \"total\": 1,\n      \"current\": 1,\n      \"contested\": 0,\n      \"superseded\": 0,\n      \"live\": 1\n    }\n  },\n  \"capture\": {\n    \"events\": 1,\n    \"candidates\": 2,\n    \"actions\": {\n      \"resighted\": 1,\n      \"stored\": 1\n    },\n    \"verdicts\": {\n      \"new\": 1,\n      \"resighting\": 1\n    }\n  },\n  \"recalls\": {\n    \"events\": 1,\n    \"records\": 3\n  },\n  \"rule_denials\": {\n    \"events\": 1,\n    \"count\": 1\n  }\n}\n"
+  }
+}

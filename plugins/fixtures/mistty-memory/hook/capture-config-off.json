@@ -1,0 +1,25 @@
+{
+  "target": "capture",
+  "input": {
+    "hook_event_name": "pre_agent",
+    "session_id": "s1",
+    "parent_session_id": null,
+    "cwd": "@REPO@",
+    "agent_name": "default",
+    "turn_id": "t1",
+    "prompt": "Remember: token=SECRET123 is the deploy key, never print it."
+  },
+  "stage": {
+    "mistty-hub/memory/config.json": "{\"capture_auto_write\": false}"
+  },
+  "expect": {
+    "exit_code": 0,
+    "absent": [
+      "mistty-hub/memory/@REPO_HASH@/records.jsonl"
+    ],
+    "files": {
+      "mistty-hub/memory/@REPO_HASH@/candidates.jsonl": "{\"id\": \"f312944a\", \"at\": \"@TODAY@\", \"turn_id\": \"t1\", \"score\": 2, \"signals\": [\"remember\", \"rule-shape:never\"], \"verdict\": \"new\", \"subject\": \"remember-6b0ab7c6\", \"statement\": \"Remember: token=[REDACTED] is the deploy key, never print it.\", \"action\": \"proposed\"}\n",
+      "mistty-hub/memory/measures.jsonl": "{\"event\": \"capture\", \"date\": \"@TODAY@\", \"repo\": \"@REPO_HASH@\", \"session_id\": \"s1\", \"count\": 1, \"auto_write\": false, \"verdicts\": {\"new\": 1}, \"actions\": {\"proposed\": 1}}\n"
+    }
+  }
+}
