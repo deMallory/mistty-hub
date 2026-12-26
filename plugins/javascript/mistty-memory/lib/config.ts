@@ -8,7 +8,7 @@
  * candidate through Store.admit during the soak. Set it to false to keep the
  * legacy log-only behavior, where candidates wait for `accept`.
  *
- * Stage 2 adds the Mistral client settings. Stage 3 adds capture_classifier,
+ * Stage 2 adds the Mistral client settings, including mistral_batch_base_url for the Batch API host. Stage 3 adds capture_classifier,
  * dedup_judge and prose_judge: "off" (default) or "shadow"; curator adds
  * "off" (default), "shadow" or "active". A missing file, bad JSON or a
  * non-object falls back to the defaults, and an invalid typed value falls back
@@ -50,6 +50,7 @@ export interface MemoryConfig {
   prose_judge: string;
   curator: string;
   mistral_base_url: string;
+  mistral_batch_base_url: string;
   mistral_model: string;
   mistral_models: Record<string, string>;
   mistral_timeout_seconds: number;
@@ -69,6 +70,7 @@ export const DEFAULT_CONFIG: MemoryConfig = {
   prose_judge: 'off',
   curator: 'off',
   mistral_base_url: 'https://api.eu.mistral.ai/v1',
+  mistral_batch_base_url: 'https://api.mistral.ai/v1',
   mistral_model: 'mistral-5-nano',
   mistral_models: {
     triage: 'mistral-5-nano',
@@ -154,6 +156,10 @@ export const loadConfig = (root: string): MemoryConfig => {
 
   if (isNonEmptyString(raw.mistral_base_url)) {
     config.mistral_base_url = raw.mistral_base_url;
+  }
+
+  if (isNonEmptyString(raw.mistral_batch_base_url)) {
+    config.mistral_batch_base_url = raw.mistral_batch_base_url;
   }
 
   if (isNonEmptyString(raw.mistral_model)) {

@@ -53,13 +53,13 @@ export type BatchTransport = (
 export type Sleep = (seconds: number) => Promise<void>;
 
 /** The batch polling limits and price factor, shared with the Python twin. */
-const BATCH_POLL_INTERVAL_SECONDS = 1.0;
-const BATCH_MAX_POLLS = 60;
+const BATCH_POLL_INTERVAL_SECONDS = 5.0;
+const BATCH_MAX_POLLS = 360;
 const BATCH_COST_FACTOR = 0.5;
 const BATCH_BOUNDARY = '----mistty-memory-batch';
 const BATCH_ENDPOINT = '/v1/chat/completions';
 const BATCH_CUSTOM_ID = 'request_0';
-const BATCH_TERMINAL = new Set([ 'SUCCESS', 'FAILED', 'CANCELLED', 'TIMED_OUT', 'EXPIRED' ]);
+const BATCH_TERMINAL = new Set([ 'SUCCESS', 'FAILED', 'CANCELLED', 'TIMEOUT_EXCEEDED', 'TIMED_OUT', 'EXPIRED' ]);
 
 /** The options of one callMistralBatch call. */
 export interface CallMistralBatchOptions {
@@ -371,6 +371,29 @@ interface Success {
   error: string | null;
 }
 
+/** The JSON text of a message content string or reasoning content-block list. */
+const messageText = (content: unknown): string | null => {
+  if ('string' === typeof content) {
+    return content;
+  }
+
+  if (Array.isArray(content)) {
+    const parts: string[] = [];
+
+    for (const item of content) {
+      if ('string' === typeof item) {
+        parts.push(item);
+      } else if (isRecord(item) && 'text' === item.type && 'string' === typeof item.text) {
+        parts.push(item.text);
+      }
+    }
+
+    return parts.join('');
+  }
+
+  return null;
+};
+
 /** Parse one 2xx body: envelope, content JSON, schema. Parse failures never retry. */
 const parseSuccess = (text: string, schema: unknown): Success => {
   const failure = (error: string): Success => ({ value: null, promptTokens: 0, completionTokens: 0, error });
@@ -394,9 +417,9 @@ const parseSuccess = (text: string, schema: unknown): Success => {
 
   const first = choices[0];
   const message = isRecord(first) ? first.message : undefined;
-  const content = isRecord(message) ? message.content : undefined;
+  const content = messageText(isRecord(message) ? message.content : undefined);
 
-  if ('string' !== typeof content) {
+  if (null === content) {
     return failure('bad_envelope');
   }
 
@@ -564,7 +587,6 @@ const call = async (options: CallMistralOptions): Promise<unknown> => {
   const body = JSON.stringify({
     model,
     messages,
-    temperature: 0,
     max_tokens: config.mistral_max_tokens,
     response_format: { type: 'json_object' },
   });
@@ -755,7 +777,7 @@ const callBatch = async (
     return fail('budget_exceeded', 0);
   }
 
-  const baseUrl = config.mistral_base_url.replace(/\/+$/, '');
+  const baseUrl = config.mistral_batch_base_url.replace(/\/+$/, '');
   const timeout = config.mistral_timeout_seconds;
   const step = async (
     method: string,
@@ -780,7 +802,6 @@ const callBatch = async (
   const bodyJson = {
     model,
     messages,
-    temperature: 0,
     max_tokens: config.mistral_max_tokens,
     response_format: { type: 'json_object' },
   };
@@ -815,11 +836,11 @@ const callBatch = async (
     return fail('batch_upload', 1);
   }
 
-  const createStep = await step('POST', `${baseUrl}/batch`, {
+  const createStep = await step('POST', `${baseUrl}/batch/jobs`, {
     Authorization: `Bearer ${key}`,
     'Content-Type': 'application/json',
     Accept: 'application/json',
-  }, JSON.stringify({ input_files: [ fileId ], endpoint: BATCH_ENDPOINT }));
+  }, JSON.stringify({ input_files: [ fileId ], endpoint: BATCH_ENDPOINT, model }));
 
   if ('' !== createStep.error) {
     return fail(createStep.error, 1);
@@ -848,7 +869,7 @@ const callBatch = async (
     }
 
     polls += 1;
-    const polled = await step('GET', `${baseUrl}/batch/${encodeURIComponent(jobId)}`, {
+    const polled = await step('GET', `${baseUrl}/batch/jobs/${encodeURIComponent(jobId)}`, {
       Authorization: `Bearer ${key}`,
       Accept: 'application/json',
     }, '');

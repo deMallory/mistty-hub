@@ -48,7 +48,6 @@ interface ChatFixture {
   request: {
     model: string;
     messages: unknown[];
-    temperature: number;
     max_tokens: number;
     response_format: unknown;
   };
@@ -231,12 +230,14 @@ test('config: defaults, partial, invalid and bad JSON fall back per key', () => 
   assert.equal(partial.mistral_models.capture, 'ministral-8b-latest');
   assert.equal(partial.mistral_models.curator, 'ministral-8b-latest');
   assert.equal(partial.mistral_base_url, 'https://api.eu.mistral.ai/v1');
+  assert.equal(partial.mistral_batch_base_url, 'https://api.mistral.ai/v1');
   assert.deepStrictEqual(partial.mistral_prices_eur['my-model'], { input: 0.5, output: 0.25 });
   assert.deepStrictEqual(partial.mistral_prices_eur['mistral-5-nano'], { input: 0.105, output: 0.3 });
 
   writeConfig(side, {
     capture_auto_write: 'no',
     mistral_base_url: '',
+    mistral_batch_base_url: '',
     mistral_model: 42,
     mistral_timeout_seconds: 0,
     mistral_max_tokens: 0,
@@ -256,6 +257,7 @@ test('config: defaults, partial, invalid and bad JSON fall back per key', () => 
 
   assert.equal(invalid.capture_auto_write, true);
   assert.equal(invalid.mistral_base_url, 'https://api.eu.mistral.ai/v1');
+  assert.equal(invalid.mistral_batch_base_url, 'https://api.mistral.ai/v1');
   assert.equal(invalid.mistral_model, 'mistral-5-nano');
   assert.equal(invalid.mistral_timeout_seconds, 15);
   assert.equal(invalid.mistral_max_tokens, 512);
@@ -526,6 +528,30 @@ test('callMistral success: result, request, measure row and cache modes', () => 
   assert.equal(statSync(dir).mode & 0o777, 0o700);
   assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.deepStrictEqual(JSON.parse(readFileSync(file, 'utf8')), { value: { ok: true } });
+}));
+
+test('callMistral reads text blocks from content lists', () => withCleanSide(async side => {
+  const fixture = loadFixture('chat-ok');
+
+  writeConfig(side, { mistral_api_key: 'test-key' });
+  const payload = {
+    choices: [ {
+      message: {
+        content: [
+          { type: 'thinking', thinking: [ { type: 'text', text: 'hidden' } ] },
+          { type: 'text', text: '{"ok": true}' },
+        ],
+      },
+    } ],
+    usage: { prompt_tokens: 12, completion_tokens: 9 },
+  };
+  const { calls, transport } = recordingTransport(() => ({ status: 200, body: JSON.stringify(payload) }));
+  const value = await callMistral(baseOptions(side, fixture, { transport }));
+
+  assert.deepStrictEqual(value, { ok: true });
+  assert.equal(calls.length, 1);
+  assert.equal(lastRow(side).prompt_tokens, 12);
+  assert.equal(lastRow(side).completion_tokens, 9);
 }));
 
 test('callMistral cache hit skips the transport, the key and the budget', () => withCleanSide(async side => {

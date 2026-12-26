@@ -38,13 +38,13 @@ BatchTransport = Callable[[str, str, dict[str, str], bytes, float], tuple[int, b
 Sleep = Callable[[float], None]
 
 CACHE_SEGMENTS = ("cache", "mistral")
-BATCH_POLL_INTERVAL_SECONDS = 1.0
-BATCH_MAX_POLLS = 60
+BATCH_POLL_INTERVAL_SECONDS = 5.0
+BATCH_MAX_POLLS = 360
 BATCH_COST_FACTOR = 0.5
 BATCH_BOUNDARY = "----mistty-memory-batch"
 BATCH_ENDPOINT = "/v1/chat/completions"
 BATCH_CUSTOM_ID = "request_0"
-BATCH_TERMINAL = frozenset({"SUCCESS", "FAILED", "CANCELLED", "TIMED_OUT", "EXPIRED"})
+BATCH_TERMINAL = frozenset({"SUCCESS", "FAILED", "CANCELLED", "TIMEOUT_EXCEEDED", "TIMED_OUT", "EXPIRED"})
 TYPE_NAMES = frozenset({"object", "array", "string", "number", "integer", "boolean", "null"})
 RETRYABLE_STATUSES = frozenset({408, 429})
 _MISS = object()
@@ -283,6 +283,21 @@ def _count(value: Any) -> int:
     return integer if integer is not None and integer >= 0 else 0
 
 
+def _message_text(content: Any) -> str | None:
+    """The JSON text of a message content string or reasoning content-block list."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str):
+                parts.append(item["text"])
+        return "".join(parts)
+    return None
+
+
 def _parse_success(payload: bytes, schema: Any) -> _Reply:
     """Parse one 2xx body into a validated value, or name the error code."""
     try:
@@ -295,10 +310,11 @@ def _parse_success(payload: bytes, schema: Any) -> _Reply:
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         return _Reply(error="bad_envelope")
     message = choices[0].get("message")
-    if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+    content = _message_text(message.get("content")) if isinstance(message, dict) else None
+    if not isinstance(content, str):
         return _Reply(error="bad_envelope")
     try:
-        value = _strict_loads(message["content"])
+        value = _strict_loads(content)
     except ValueError:
         return _Reply(error="bad_json")
     if not validate_schema(value, schema):
@@ -439,7 +455,6 @@ def _call(
         {
             "model": model,
             "messages": messages,
-            "temperature": 0,
             "max_tokens": config["mistral_max_tokens"],
             "response_format": {"type": "json_object"},
         },
@@ -648,7 +663,7 @@ def _call_batch(
     if _spent_on(root, day) >= config["mistral_daily_budget_eur"]:
         return fail("budget_exceeded", 0)
 
-    base_url = config["mistral_base_url"].rstrip("/")
+    batch_base = config["mistral_batch_base_url"].rstrip("/")
     timeout = float(config["mistral_timeout_seconds"])
     def step(method: str, url: str, headers: dict[str, str], body: bytes) -> tuple[bytes | None, str]:
         try:
@@ -664,7 +679,6 @@ def _call_batch(
     body_json = {
         "model": model,
         "messages": messages,
-        "temperature": 0,
         "max_tokens": config["mistral_max_tokens"],
         "response_format": {"type": "json_object"},
     }
@@ -686,7 +700,7 @@ def _call_batch(
         "Content-Type": f"multipart/form-data; boundary={BATCH_BOUNDARY}",
         "Accept": "application/json",
     }
-    payload, error = step("POST", f"{base_url}/files", upload_headers, multipart)
+    payload, error = step("POST", f"{batch_base}/files", upload_headers, multipart)
     if error:
         return fail(error, 1)
     uploaded = _decode_batch_json(payload or b"")
@@ -700,11 +714,11 @@ def _call_batch(
         "Accept": "application/json",
     }
     create_body = json.dumps(
-        {"input_files": [file_id], "endpoint": BATCH_ENDPOINT},
+        {"input_files": [file_id], "endpoint": BATCH_ENDPOINT, "model": model},
         ensure_ascii=False,
         separators=(",", ":"),
     ).encode("utf-8")
-    payload, error = step("POST", f"{base_url}/batch", create_headers, create_body)
+    payload, error = step("POST", f"{batch_base}/batch/jobs", create_headers, create_body)
     if error:
         return fail(error, 1)
     job = _decode_batch_json(payload or b"")
@@ -721,7 +735,7 @@ def _call_batch(
             return fail("batch_timeout", 1)
         polls += 1
         get_headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
-        url = f"{base_url}/batch/{urllib.parse.quote(job_id, safe='')}"
+        url = f"{batch_base}/batch/jobs/{urllib.parse.quote(job_id, safe='')}"
         payload, error = step("GET", url, get_headers, b"")
         if error:
             return fail(error, 1)
@@ -741,7 +755,7 @@ def _call_batch(
     if not isinstance(output_file, str) or not output_file:
         return fail("batch_output", 1)
     output_headers = {"Authorization": f"Bearer {key}", "Accept": "application/jsonl"}
-    url = f"{base_url}/files/{urllib.parse.quote(output_file, safe='')}/content"
+    url = f"{batch_base}/files/{urllib.parse.quote(output_file, safe='')}/content"
     payload, error = step("GET", url, output_headers, b"")
     if error:
         return fail(error, 1)

@@ -99,9 +99,9 @@ class Isolated(unittest.TestCase):
             )
             if method == "POST" and url.endswith("/files"):
                 return 200, json.dumps(fixture["batch"]["upload"]).encode("utf-8")
-            if method == "POST" and url.endswith("/batch"):
+            if method == "POST" and url.endswith("/batch/jobs"):
                 return 200, json.dumps(fixture["batch"]["create"]).encode("utf-8")
-            if method == "GET" and "/batch/" in url:
+            if method == "GET" and "/batch/jobs/" in url:
                 polls["count"] += 1
                 if polls["count"] <= poll_queued:
                     return 200, json.dumps({"id": "batch_fixture_curator", "status": "QUEUED"}).encode("utf-8")
@@ -239,13 +239,14 @@ class BatchClient(Isolated):
         self.assertIsNone(result["error"])
         self.assertEqual(result["model"], MODEL)
         self.assertEqual(result["prompt_version"], curator.CURATOR_PROMPT_VERSION)
-        self.assertEqual(sleeps, [1.0])
+        self.assertEqual(sleeps, [5.0])
         self.assertEqual([c["method"] for c in calls], ["POST", "POST", "GET", "GET", "GET"])
+        self.assertTrue(calls[0]["url"].startswith("https://api.mistral.ai/v1/"))
         self.assertTrue(calls[0]["url"].endswith("/files"))
         self.assertIn("multipart/form-data; boundary=", calls[0]["headers"]["Content-Type"])
-        self.assertTrue(calls[1]["url"].endswith("/batch"))
-        self.assertEqual(json.loads(calls[1]["body"]), {"input_files": ["file_fixture_curator"], "endpoint": "/v1/chat/completions"})
-        self.assertTrue(calls[2]["url"].endswith("/batch/batch_fixture_curator"))
+        self.assertTrue(calls[1]["url"].endswith("/batch/jobs"))
+        self.assertEqual(json.loads(calls[1]["body"]), {"input_files": ["file_fixture_curator"], "endpoint": "/v1/chat/completions", "model": "ministral-8b-latest"})
+        self.assertTrue(calls[2]["url"].endswith("/batch/jobs/batch_fixture_curator"))
         self.assertTrue(calls[4]["url"].endswith("/files/output_fixture_curator/content"))
         self.assertTrue(all("Bearer test-key" == c["headers"]["Authorization"] for c in calls))
         row = self.rows()[-1]
