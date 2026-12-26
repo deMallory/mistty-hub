@@ -12,9 +12,11 @@ the gate off, so the model cannot approve itself.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
@@ -416,16 +418,32 @@ def _write_lease_entries(project: Path, entries: list[dict[str, object]]) -> Non
     os.replace(handle.name, path)
 
 
+@contextmanager
+def _lease_lock(project: Path) -> Iterator[None]:
+    """Hold an exclusive lock across a lease read-modify-write."""
+    path = lease_path(project)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.with_name(path.name + ".lock")
+    with open(lock_path, "a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def grant_lease(project: Path, cls: str) -> Path:
     """Write the user's yes for one class, keeping other live yeses.
 
     Leases share one file per project, so several yeses can stand together and
-    a compound command needs one for every shared class it reaches. Write then
-    rename, so a hook never reads half a file.
+    a compound command needs one for every shared class it reaches. The lock
+    makes the read-modify-write atomic; write then rename, so a hook never
+    reads half a file.
     """
-    entries = [entry for entry in _lease_entries(project) if entry["class"] != cls]
-    entries.append({"class": cls, "created": time.time()})
-    _write_lease_entries(project, entries)
+    with _lease_lock(project):
+        entries = [entry for entry in _lease_entries(project) if entry["class"] != cls]
+        entries.append({"class": cls, "created": time.time()})
+        _write_lease_entries(project, entries)
     return lease_path(project)
 
 
@@ -437,24 +455,28 @@ def leased(folder: Path, cls: str) -> bool:
 def consume_leases(folder: Path, classes: Sequence[str]) -> bool:
     """Take every named lease for one call, or none of them."""
     project = project_key(folder)
-    entries = _lease_entries(project)
     wanted = list(dict.fromkeys(classes))
-    live_classes = {entry["class"] for entry in entries}
-    if any(cls not in live_classes for cls in wanted):
-        return False
-    remaining = [entry for entry in entries if entry["class"] not in wanted]
     path = lease_path(project)
-    if not remaining:
-        try:
-            os.replace(path, path.with_name(path.name + ".used"))
-        except OSError:
-            return False
-        return True
     try:
-        _write_lease_entries(project, remaining)
+        with _lease_lock(project):
+            entries = _lease_entries(project)
+            live_classes = {entry["class"] for entry in entries}
+            if any(cls not in live_classes for cls in wanted):
+                return False
+            remaining = [entry for entry in entries if entry["class"] not in wanted]
+            if not remaining:
+                try:
+                    os.replace(path, path.with_name(path.name + ".used"))
+                except OSError:
+                    return False
+                return True
+            try:
+                _write_lease_entries(project, remaining)
+            except OSError:
+                return False
+            return True
     except OSError:
         return False
-    return True
 
 
 def consume_lease(folder: Path, cls: str) -> bool:
@@ -698,14 +720,18 @@ def _all_plan_paths(call: ToolCall, state: State) -> bool:
         return False
     project = Path(os.path.realpath(state.project))
     plan_files = {project / name for name in PLAN_FILES}
+    plan_dirs = tuple(project / folder for folder in PLAN_DIRS)
     return all(
         (resolved := project_key(path)) in plan_files
-        or any(all_under((resolved,), project / folder) for folder in PLAN_DIRS)
+        or any(resolved.is_relative_to(folder) for folder in plan_dirs)
         for path in call.paths
     )
 
 
 _GUARDED_NAMES = frozenset({CLI, "approve", f"{CLI}.py", f"{CLI}.ts"})
+_GUARDED_WORD = re.compile(
+    r"(?<![A-Za-z0-9_.-])(?:mistty-gov(?:\.py|\.ts)?|approve)(?![A-Za-z0-9_.-])"
+)
 _WRAPPERS = frozenset({"env", "command", "exec", "nohup", "sudo", "time", "xargs"})
 _OPTION_VALUES = frozenset({"u", "unset", "g", "group", "p", "prompt", "C", "chdir", "I", "n"})
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
@@ -838,6 +864,10 @@ def _names_guarded_state(call: ToolCall) -> bool:
         command = call.command
         if any(word in command for word in _GUARDED_WORDS):
             return True
+        # Fail closed on any word naming the CLI or shim, so wrappers such as
+        # timeout, nice, setsid, busybox and find -exec cannot hide it.
+        if _GUARDED_WORD.search(command):
+            return True
         if _command_mentions_state_path(command, call.shell_cwd):
             return True
         parts, _reasons = split_shell(command)
@@ -859,7 +889,7 @@ def _names_guarded_state(call: ToolCall) -> bool:
             words = command.split()
         for word in words:
             expanded = _expand_guarded_word(word)
-            if ("/" in expanded or "\\" in expanded or expanded.startswith(".")) and _guarded_basename(_basename(expanded)):
+            if _guarded_basename(_basename(expanded)):
                 return True
             if any(_guarded_basename(_basename(inner)) for inner in _inner_words(command, word)):
                 return True

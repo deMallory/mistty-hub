@@ -6,7 +6,7 @@ Install: `python3 scripts/install.py --lang javascript mistty-gates`, then `alia
 
 | What changed in the pilot | Detail | Where |
 | --- | --- | --- |
-| Node floor | below 26.13.1 the gate itself denies: `Refused: the gate needs Node 26.13.1 or newer (found v...)`; the engines floor is `node >= 26.13.1` | `hooks/gate-entry.ts:12,65`, root `package.json:6-8` |
+| Node floor | below 24.1.0 the gate itself denies: `Refused: the gate needs Node 24.1.0 or newer (found v...)`; the engines floor is `node >= 24.1.0` | `hooks/gate-entry.ts:12,65`, root `package.json:6-8` |
 | Entry always runs its main | `gate-entry.ts` ends in a bare `await main();`, no `import.meta.main` guard, so older Node still runs the hook instead of silently doing nothing | `hooks/gate-entry.ts:77` |
 | Shared fixtures | 35 gate events and 15 states under `plugins/fixtures/mistty-gates/`; each gate file is `{state, event, expect: {exit_code, reply}}`, and the staged `state` key names a `state/*.json` file, or is `null` for gate off, or `damaged` for a broken state file | `plugins/fixtures/mistty-gates/gate/crash-work-denied.json`, `plugins/fixtures/mistty-gates/state/work.json` |
 | Both fixture runners | Python runs every fixture through `hooks/gate.py` in a subprocess; the TS twin runs the same files through the entry with `process.execPath`, so tests never depend on nvm's node | `plugins/python/mistty-gates/tests/test_fixtures.py:29,46`, `plugins/javascript/mistty-gates/tests/fixtures.test.ts:28-32` |

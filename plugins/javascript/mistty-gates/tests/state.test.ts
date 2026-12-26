@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -52,6 +53,7 @@ const memFs = (files: Record<string, string> = {}): { files: Map<string, string>
       },
       realpath: path => path,
       exists: path => disk.has(path),
+      lock: () => () => undefined,
     },
   };
 };
@@ -240,6 +242,126 @@ test('the real defaults write the Python twin\'s bytes for three states', () => 
     assert.equal(readFileSync(store.statePath('/proj/gamma'), 'utf8'), gamma);
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('concurrent lease consumption keeps both classes and spends both leases', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'gates-lease-lock-'));
+  const home = join(root, 'state');
+  const project = join(root, 'repo');
+  const moduleUrl = new URL('../lib/state.ts', import.meta.url).href;
+  const script = [
+    'import { existsSync, readFileSync, writeFileSync } from \'node:fs\';',
+    `const { StateStore } = await import(${JSON.stringify(moduleUrl)});`,
+    'const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);',
+    'const { GATES_HOME: home, GATES_PROJECT: project, GATES_CLASS: cls, GATES_READY: ready, GATES_GO: go } = process.env;',
+    'writeFileSync(ready, \'\');',
+    'while (!existsSync(go)) {sleep(1)}',
+    'const store = new StateStore({ home, deps: { readFile: path => { const text = readFileSync(path, \'utf8\'); sleep(150); return text; } } });',
+    'process.stdout.write(String(store.consumeLease(project, cls)));',
+  ].join('\n');
+
+  try {
+    mkdirSync(project, { recursive: true });
+    const store = new StateStore({ home });
+
+    store.grantLease(project, 'stash');
+    store.grantLease(project, 'push');
+    const ready = [ join(root, 'ready-1'), join(root, 'ready-2') ];
+    const go = join(root, 'go');
+    const children = [ 'stash', 'push' ].map((cls, index) => new Promise<{ status: number | null; stdout: string; stderr: string }>(resolve => {
+      const child = spawn(process.execPath, [ '--input-type=module', '-e', script ], {
+        env: {
+          ...process.env,
+          GATES_HOME: home,
+          GATES_PROJECT: project,
+          GATES_CLASS: cls,
+          GATES_READY: ready[index] as string,
+          GATES_GO: go,
+        },
+      });
+      let stdout = '';
+      let stderr = '';
+
+      child.stdout.on('data', chunk => {stdout += String(chunk)});
+      child.stderr.on('data', chunk => {stderr += String(chunk)});
+      child.on('close', status => resolve({ status, stdout, stderr }));
+    }));
+
+    while (!ready.every(path => existsSync(path))) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+    writeFileSync(go, '');
+
+    const done = await Promise.all(children);
+
+    for (const result of done) {
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, 'true', result.stderr);
+    }
+    assert.equal(store.leased(project, 'stash'), false);
+    assert.equal(store.leased(project, 'push'), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('concurrent lease grants keep every class', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'gates-grant-lock-'));
+  const home = join(root, 'state');
+  const project = join(root, 'repo');
+  const moduleUrl = new URL('../lib/state.ts', import.meta.url).href;
+  const script = [
+    'import { existsSync, readFileSync, writeFileSync } from \'node:fs\';',
+    `const { StateStore } = await import(${JSON.stringify(moduleUrl)});`,
+    'const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);',
+    'const { GATES_HOME: home, GATES_PROJECT: project, GATES_CLASS: cls, GATES_READY: ready, GATES_GO: go } = process.env;',
+    'writeFileSync(ready, \'\');',
+    'while (!existsSync(go)) {sleep(1)}',
+    'const store = new StateStore({ home, deps: { readFile: path => { const text = readFileSync(path, \'utf8\'); sleep(150); return text; } } });',
+    'store.grantLease(project, cls);',
+    'process.stdout.write(\'ok\');',
+  ].join('\n');
+
+  try {
+    mkdirSync(project, { recursive: true });
+    const ready = [ join(root, 'ready-1'), join(root, 'ready-2') ];
+    const go = join(root, 'go');
+    const children = [ 'stash', 'push' ].map((cls, index) => new Promise<{ status: number | null; stdout: string; stderr: string }>(resolve => {
+      const child = spawn(process.execPath, [ '--input-type=module', '-e', script ], {
+        env: {
+          ...process.env,
+          GATES_HOME: home,
+          GATES_PROJECT: project,
+          GATES_CLASS: cls,
+          GATES_READY: ready[index] as string,
+          GATES_GO: go,
+        },
+      });
+      let stdout = '';
+      let stderr = '';
+
+      child.stdout.on('data', chunk => {stdout += String(chunk)});
+      child.stderr.on('data', chunk => {stderr += String(chunk)});
+      child.on('close', status => resolve({ status, stdout, stderr }));
+    }));
+
+    while (!ready.every(path => existsSync(path))) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+    writeFileSync(go, '');
+
+    const done = await Promise.all(children);
+
+    for (const result of done) {
+      assert.equal(result.status, 0, result.stderr);
+    }
+    const store = new StateStore({ home });
+
+    assert.equal(store.leased(project, 'stash'), true);
+    assert.equal(store.leased(project, 'push'), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

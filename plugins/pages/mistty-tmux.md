@@ -146,7 +146,7 @@ A JavaScript twin (a second implementation of the same plugin, written in anothe
 | Load | Any JSON object, other keys kept | Only a string `status` is kept, everything else dropped [14] |
 | tmux call | `subprocess.run` with a 3 s timeout, all errors suppressed | `spawnSync` with the same timeout and stdio ignored [14] |
 | Envelope | Traceback to stderr, exit 0 | Swallowed catch, exit 0 [14] |
-| Node floor | not applicable | The README requires Node 26.13.1, and the entry ships no check for it [14] |
+| Node floor | not applicable | The README requires Node 24.1.0, and the entry ships no check for it [14] |
 | Tests | 17 fixture cases | 17, the same files [14] [11] [12] |
 
 The two differences that matter are both invisible from outside. The Node twin writes the state file in place, so a crash mid-write can leave a truncated file that the next read treats as `{}`. And the Node twin's loader normalises to one key, which is harmless today because `status` is the only key either twin writes. [14]
@@ -222,7 +222,7 @@ The four build commits (b99c65f, 4f3ba44, cd08219, cd6074a) are older than the p
 | A failed tmux call is silent | Errors are swallowed by design, so the border simply does not change [9] |
 | A stale file can make the next tool call look like a resume | A `post_tool` after a leftover `blocked` writes `working` even if nothing was blocked this turn [9] |
 | The hook path is unquoted in `hooks.toml` | `python3 ${PLUGIN_ROOT}/hooks/tmux_state.py` breaks if the install path holds a space, where the other plugins quote the path [8] |
-| The Node twin requires a Node floor it does not check | Below 26.13.1 the entry fails before any guard; nothing converts that into a silent exit [14] |
+| The Node twin requires a Node floor it does not check | Below 24.1.0 the entry fails before any guard; nothing converts that into a silent exit [14] |
 | Nothing prunes the state folder | One file per pane accumulates [9] |
 
 Needs tmux 3.1 or newer, per the README: not verifiable from this repo; the machine this page ran on has tmux 3.7c and the snippet works there, so the floor stays the author's claim. [6]

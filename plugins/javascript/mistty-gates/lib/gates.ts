@@ -4,7 +4,7 @@
  * through GateState, and nothing here reads files, env or stdin.
  */
 
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { rootCauseOf } from './state.ts';
 import { shellWords, splitShell } from '../_shared/edit-detect.ts';
 import { approveCommand, CLI } from '../constants/cli.ts';
@@ -271,16 +271,20 @@ const allPlanPaths = (call: ToolCall, state: GateState, deps: GatesDeps): boolea
 
   const project = deps.store.projectKey(state.project);
   const planFiles = PLAN_FILES.map(name => join(project, name));
+  const planDirs = PLAN_DIRS.map(dir => join(project, dir));
 
   return call.paths.every(path => {
     const resolved = deps.store.projectKey(path);
 
     return planFiles.includes(resolved)
-      || PLAN_DIRS.some(dir => deps.allUnder([ resolved ], join(project, dir)));
+      || planDirs.some(dir => dir === resolved || resolved.startsWith(`${dir}${sep}`));
   });
 };
 
 const GUARDED_NAMES = new Set([ CLI, 'approve', `${CLI}.py`, `${CLI}.ts` ]);
+// Any word naming the CLI or shim fails closed, so wrappers such as timeout,
+// nice, setsid, busybox and find -exec cannot hide it.
+const GUARDED_WORD = /(?<![A-Za-z0-9_.-])(?:mistty-gov(?:\.py|\.ts)?|approve)(?![A-Za-z0-9_.-])/;
 const WRAPPERS = new Set([ 'env', 'command', 'exec', 'nohup', 'sudo', 'time', 'xargs' ]);
 const OPTION_VALUES = new Set([ 'u', 'unset', 'g', 'group', 'p', 'prompt', 'C', 'chdir', 'I', 'n' ]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
@@ -422,6 +426,8 @@ const namesGuardedState = (call: ToolCall, deps: GatesDeps): boolean => {
 
     if (GUARDED_WORDS.some(word => command.includes(word))) {return true}
 
+    if (GUARDED_WORD.test(command)) {return true}
+
     if (commandMentionsStatePath(command, call, deps)) {return true}
     const { parts } = splitShell(command);
 
@@ -431,9 +437,8 @@ const namesGuardedState = (call: ToolCall, deps: GatesDeps): boolean => {
 
     for (const word of shellWords(command)) {
       const expanded = expandGuardedWord(word, deps.store.home, call.cwd);
-      const hasPath = expanded.includes('/') || expanded.includes('\\') || expanded.startsWith('.');
 
-      if (hasPath && guardedBasename(basenameOf(expanded))) {return true}
+      if (guardedBasename(basenameOf(expanded))) {return true}
 
       if (innerWords(command, word).some(inner => guardedBasename(basenameOf(inner)))) {
         return true;
