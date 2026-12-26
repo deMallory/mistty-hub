@@ -19,7 +19,7 @@ import { repoHash } from '../lib/memory-store.ts';
 
 /** One fixture file. */
 interface Fixture {
-  target: 'hook' | 'session-start' | 'cli';
+  target: 'hook' | 'session-start' | 'capture' | 'cli';
   input?: unknown;
   stdin?: string;
   env?: Record<string, string>;
@@ -40,6 +40,7 @@ const FIXTURES = fileURLToPath(new URL('../../../fixtures/mistty-memory/', impor
 const TARGETS: Record<string, string> = {
   hook: fileURLToPath(new URL('../hooks/memory-recall.ts', import.meta.url)),
   'session-start': fileURLToPath(new URL('../hooks/memory-session-start.ts', import.meta.url)),
+  capture: fileURLToPath(new URL('../hooks/memory-capture.ts', import.meta.url)),
   cli: fileURLToPath(new URL('../bin/mistty-memory.ts', import.meta.url)),
 };
 
@@ -141,7 +142,7 @@ const runFixture = (area: string, name: string): void => {
 
     assert.equal(expect.exit_code, done.status, `${area}/${name}: stderr: ${done.stderr}`);
 
-    if ('hook' === fixture.target || 'session-start' === fixture.target) {
+    if ('hook' === fixture.target || 'session-start' === fixture.target || 'capture' === fixture.target) {
       const reply = '' === done.stdout.trim() ? null : JSON.parse(done.stdout);
 
       assert.deepStrictEqual('reply' in expect ? expect.reply : null, reply, `${area}/${name}`);

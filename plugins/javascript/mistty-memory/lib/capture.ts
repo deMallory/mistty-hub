@@ -21,11 +21,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pyJson } from '../_shared/py-json.ts';
 import { CLOSED, SUPERSEDED } from '../constants/record.ts';
-import { decide, makeRecord, repoHash, subjectFor, today, withDirectoryLock } from './memory-store.ts';
+import { Store, decide, makeRecord, repoHash, subjectFor, today, withDirectoryLock } from './memory-store.ts';
 import type { MemoryRecord } from '../types/record.ts';
 
 /** The candidates log's file name, next to the repo's records.jsonl. */
 const CANDIDATES_FILE = 'candidates.jsonl';
+
+/** Action when auto-write is off: the candidate only waits for accept. */
+export const PROPOSED_ACTION = 'proposed';
+
+/** The capture action for each ladder verdict when auto-write is on. */
+export const ACTION_BY_VERDICT: Record<string, string> = {
+  new: 'stored',
+  resighting: 'resighted',
+  contested: 'contested',
+  closed: 'closed',
+};
 
 /** A turn is scored for its first twenty sentences only. */
 export const SENTENCE_CAP = 20;
@@ -269,6 +280,7 @@ export const pruneLog = (cwd: string, root: string): void => {
 export const appendLog = (cwd: string, root: string, entries: LogEntry[]): void => {
   const file = candidatesPath(cwd, root);
 
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   withDirectoryLock(path.dirname(file), () => {
     for (const entry of entries) {
       fs.appendFileSync(file, `${pyJson(entry)}\n`, { encoding: 'utf8', mode: 0o600 });
@@ -276,6 +288,44 @@ export const appendLog = (cwd: string, root: string, entries: LogEntry[]): void 
 
     pruneLocked(file);
   });
+};
+
+/**
+ * Admit each scored candidate through Store.admit when auto-write is on.
+ * Every entry gets an action (stored, resighted, contested, closed or
+ * proposed) and the ladder's actual verdict, not the stale scoring preview.
+ */
+export const applyCandidates = (
+  cwd: string,
+  root: string,
+  entries: LogEntry[],
+  autoWrite = true,
+): LogEntry[] => {
+  if (!autoWrite) {
+    for (const entry of entries) {
+      entry.action = PROPOSED_ACTION;
+    }
+
+    return entries;
+  }
+
+  const store = Store.forScope('repo', cwd, root);
+
+  for (const entry of entries) {
+    const record = makeRecord({
+      type_: 'rule',
+      scope: 'repo',
+      subject: String(entry.subject),
+      statement: String(entry.statement),
+      origin: 'capture',
+    });
+    const [ verdict ] = store.admit(record);
+
+    entry.verdict = verdict;
+    entry.action = ACTION_BY_VERDICT[verdict] ?? verdict;
+  }
+
+  return entries;
 };
 
 /** Every parseable line of the log; a corrupt line is skipped. */
@@ -324,7 +374,11 @@ export const acceptedIds = (cwd: string, root: string): Set<string> => {
 
 /** A candidate line carries enough to list and accept. */
 const claimable = (entry: LogEntry): boolean =>
-  'new' === entry.verdict && 'string' === typeof entry.id && 'string' === typeof entry.statement && 'string' === typeof entry.subject;
+  'new' === entry.verdict
+  && (undefined === entry.action || null === entry.action || PROPOSED_ACTION === entry.action)
+  && 'string' === typeof entry.id
+  && 'string' === typeof entry.statement
+  && 'string' === typeof entry.subject;
 
 /** The NEW candidates no accept line has claimed yet. */
 export const proposed = (cwd: string, root: string): LogEntry[] => {

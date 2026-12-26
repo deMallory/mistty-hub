@@ -8,15 +8,21 @@
     python3 bin/mistty-memory.py import <index.md> [--type rule] [--scope repo|global] [--apply]
     python3 bin/mistty-memory.py candidates
     python3 bin/mistty-memory.py accept <id> [--type rule]
+    python3 bin/mistty-memory.py report [--json]
+    python3 bin/mistty-memory.py eval [--capture-labels FILE] [--duplicate-labels FILE] \
+        [--rule-labels FILE] [--json]
 
 The repo is the one holding the working directory, or --cwd. A forgotten
 record is closed with no successor, and the same key or statement is refused
 on a later add. Import reads one record per top-level `- ` line of a markdown
 index and only prints what it would do until --apply is given. Candidates
 lists what the capture hook logged and accept never wrote; accept sends one
-candidate through the add path, so the dedup ladder still decides. A rule
-that carries a check is enforced, not just recalled: the rule-check hooks
-deny a matching tool call or send the matching reply back.
+legacy candidate through the add path, so the dedup ladder still decides.
+Report shows store counts plus capture, recall and rule-denial measures.
+Eval computes duplicate rate, capture precision/recall and rule adherence from
+label JSONL files (formats in lib/measures.py). A rule that carries a check is
+enforced, not just recalled: the rule-check hooks deny a matching tool call or
+send the matching reply back.
 """
 
 from __future__ import annotations
@@ -31,6 +37,7 @@ sys.dont_write_bytecode = True
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
+import measures  # noqa: E402
 from capture import find_candidate, mark_accepted, proposed  # noqa: E402
 from memory_store import (  # noqa: E402
     CLOSED,
@@ -76,6 +83,13 @@ def parser() -> argparse.ArgumentParser:
     accept = commands.add_parser("accept", help="send one proposed candidate through the add path")
     accept.add_argument("id", help="the short id from candidates")
     accept.add_argument("--type", default="rule", choices=TYPES)
+    report = commands.add_parser("report", help="store counts and capture, recall and rule-denial measures")
+    report.add_argument("--json", action="store_true")
+    evaluation = commands.add_parser("eval", help="duplicate rate, capture precision/recall and rule adherence")
+    evaluation.add_argument("--capture-labels", "--captures", "--capture", dest="capture_labels", type=Path)
+    evaluation.add_argument("--duplicate-labels", "--duplicates", "--duplicate", dest="duplicate_labels", type=Path)
+    evaluation.add_argument("--rule-labels", "--rules", "--rule", dest="rule_labels", type=Path)
+    evaluation.add_argument("--json", action="store_true")
     return root
 
 
@@ -217,6 +231,33 @@ def run_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_report(args: argparse.Namespace) -> int:
+    report = measures.build_report(args.cwd)
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        sys.stdout.write(measures.format_report(report))
+    return 0
+
+
+def run_eval(args: argparse.Namespace) -> int:
+    try:
+        result = measures.evaluate(
+            args.cwd,
+            capture_labels=args.capture_labels,
+            duplicate_labels=args.duplicate_labels,
+            rule_labels=args.rule_labels,
+        )
+    except ValueError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        sys.stdout.write(measures.format_eval(result))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     args = parser().parse_args(argv)
     match args.command:
@@ -230,6 +271,10 @@ def main(argv: list[str]) -> int:
             return run_candidates(args)
         case "accept":
             return run_accept(args)
+        case "report":
+            return run_report(args)
+        case "eval":
+            return run_eval(args)
         case _:
             return run_forget(args)
 

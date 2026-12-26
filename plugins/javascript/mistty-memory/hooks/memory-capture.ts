@@ -4,17 +4,20 @@
  * Runs on pre_agent in main sessions, because that event carries the prompt; a
  * subagent turn is skipped. Each sentence of the prompt that matches a signal
  * (remember, a correction verb, a rule shape, a quoted path or a URL) becomes a
- * candidate and runs the dedup ladder against the live records. Candidates
- * append to candidates.jsonl next to the repo's store; the store itself is never
- * written here. The user confirms one with the CLI's accept, which goes through
- * the add path.
+ * candidate and runs the dedup ladder against the live records. With
+ * capture_auto_write on (the default) each candidate goes through Store.admit
+ * and is logged with its action and verdict; with it off candidates wait for the
+ * CLI's accept, which still works for legacy candidates. A summary measure event
+ * is appended to measures.jsonl, never the prompt text.
  *
  * A broken capture must never block a turn: every error exits 0 with no output,
  * and nothing ever goes to stdout, since a pre_agent stdout could reach the model.
  */
 
 import { parentSessionId, projectDir, readEvent } from '../_shared/vibe-hook.ts';
-import { appendLog, scoreTurn } from '../lib/capture.ts';
+import { appendLog, applyCandidates, scoreTurn } from '../lib/capture.ts';
+import { captureAutoWrite } from '../lib/config.ts';
+import { recordCapture } from '../lib/measures.ts';
 import { Store, memoryRoot } from '../lib/memory-store.ts';
 
 /** Reads one event and logs its candidates; VIBE_HOME is read here, once. */
@@ -39,7 +42,11 @@ const main = async (): Promise<void> => {
   const entries = scoreTurn(prompt, live, turnId);
 
   if (0 < entries.length) {
+    const autoWrite = captureAutoWrite(root);
+
+    applyCandidates(cwd, root, entries, autoWrite);
     appendLog(cwd, root, entries);
+    recordCapture(cwd, event.session_id, entries, autoWrite, root);
   }
 };
 

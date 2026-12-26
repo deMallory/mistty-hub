@@ -126,7 +126,13 @@ class Log(Isolated):
 class EndToEnd(Isolated):
     PROMPT = "Remember: never run the full suite, always run the targeted tests for each change and nothing else."
 
+    def disable_auto_write(self) -> None:
+        config = self.home / "mistty-hub" / "memory" / "config.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text('{"capture_auto_write": false}', encoding="utf-8")
+
     def test_hook_candidates_accept_accept_again(self) -> None:
+        self.disable_auto_write()
         run = self.hook(self.PROMPT)
         self.assertEqual((run.returncode, run.stdout), (0, ""))
         listing = self.cli("candidates").stdout
@@ -146,10 +152,15 @@ class EndToEnd(Isolated):
 
     def test_a_repeated_turn_is_logged_as_a_resighting_not_proposed(self) -> None:
         self.hook(self.PROMPT)
-        self.cli("accept", capture.proposed(self.repo)[0]["id"])
+        records = ms.Store.for_scope("repo", self.repo).current()
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["seen_count"], 1)
         self.hook(self.PROMPT, turn_id="t2")
         entries = [e for e in capture.read_log(self.repo) if e.get("turn_id") == "t2"]
         self.assertEqual([e["verdict"] for e in entries], [ms.RESIGHTING])
+        self.assertEqual([e.get("action") for e in entries], ["resighted"])
+        records = ms.Store.for_scope("repo", self.repo).current()
+        self.assertEqual(records[0]["seen_count"], 2)
         self.assertIn("no proposed candidates", self.cli("candidates").stdout)
 
     def test_a_subagent_turn_and_bad_input_log_nothing(self) -> None:

@@ -1,0 +1,16 @@
+{
+  "target": "cli",
+  "input": [
+    "--cwd",
+    "@REPO@",
+    "report"
+  ],
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/records.jsonl": "@state/record-release-notes.jsonl",
+    "mistty-hub/memory/measures.jsonl": "@state/measures-sample.jsonl"
+  },
+  "expect": {
+    "exit_code": 0,
+    "stdout": "store counts:\n  repo: total 1, live 1, current 1, contested 0, superseded 0\n  global: total 0, live 0, current 0, contested 0, superseded 0\n  all: total 1, live 1, current 1, contested 0, superseded 0\ncapture:\n  events 1, candidates 2\n  actions: resighted 1, stored 1\n  verdicts: new 1, resighting 1\nrecalls:\n  events 1, records 3\nrule denials:\n  events 1, count 1\n"
+  }
+}

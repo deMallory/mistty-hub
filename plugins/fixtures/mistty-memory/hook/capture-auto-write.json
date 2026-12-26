@@ -1,0 +1,20 @@
+{
+  "target": "capture",
+  "input": {
+    "hook_event_name": "pre_agent",
+    "session_id": "s1",
+    "parent_session_id": null,
+    "cwd": "@REPO@",
+    "agent_name": "default",
+    "turn_id": "t1",
+    "prompt": "Remember: token=SECRET123 is the deploy key, never print it."
+  },
+  "expect": {
+    "exit_code": 0,
+    "files": {
+      "mistty-hub/memory/@REPO_HASH@/candidates.jsonl": "{\"id\": \"f312944a\", \"at\": \"@TODAY@\", \"turn_id\": \"t1\", \"score\": 2, \"signals\": [\"remember\", \"rule-shape:never\"], \"verdict\": \"new\", \"subject\": \"remember-6b0ab7c6\", \"statement\": \"Remember: token=[REDACTED] is the deploy key, never print it.\", \"action\": \"stored\"}\n",
+      "mistty-hub/memory/@REPO_HASH@/records.jsonl": "{\"key\": \"rule/repo/remember-6b0ab7c6\", \"type\": \"rule\", \"scope\": \"repo\", \"subject\": \"remember-6b0ab7c6\", \"statement\": \"Remember: token=[REDACTED] is the deploy key, never print it.\", \"why\": \"\", \"how_to_apply\": \"\", \"status\": \"current\", \"valid_from\": \"@TODAY@\", \"valid_to\": null, \"superseded_by\": null, \"contested_with\": null, \"content_hash\": \"9717fec98fabcd3a\", \"source\": {\"origin\": \"capture\"}, \"seen_count\": 1, \"last_seen\": \"@TODAY@\"}\n",
+      "mistty-hub/memory/measures.jsonl": "{\"event\": \"capture\", \"date\": \"@TODAY@\", \"repo\": \"@REPO_HASH@\", \"session_id\": \"s1\", \"count\": 1, \"auto_write\": true, \"verdicts\": {\"new\": 1}, \"actions\": {\"stored\": 1}}\n"
+    }
+  }
+}
