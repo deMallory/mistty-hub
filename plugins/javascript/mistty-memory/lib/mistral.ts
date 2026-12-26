@@ -12,6 +12,11 @@
  * response content, API key or Authorization header reaches a measure row, a
  * cache file name or stderr. Tests inject the transport, so no test needs the
  * network; the default transport is fetch with an abort timeout.
+ *
+ * Stage 3D adds callMistralBatch: upload JSONL to /files, create /batch, poll
+ * the batch job and download its output file, with the same cache, budget,
+ * strict schema and secret-free model_call rows. Batch calls cost half the
+ * chat completions rate and never retry a failed step.
  */
 
 import { createHash } from 'node:crypto';
@@ -35,8 +40,53 @@ export type Transport = (
   timeoutSeconds: number,
 ) => Promise<{ status: number; body: string }>;
 
+/** One batch API transport call: method, URL, headers, body and timeout. */
+export type BatchTransport = (
+  method: string,
+  url: string,
+  headers: Record<string, string>,
+  body: string,
+  timeoutSeconds: number,
+) => Promise<{ status: number; body: string }>;
+
 /** The retry backoff sleeper: seconds, not milliseconds. */
 export type Sleep = (seconds: number) => Promise<void>;
+
+/** The batch polling limits and price factor, shared with the Python twin. */
+const BATCH_POLL_INTERVAL_SECONDS = 1.0;
+const BATCH_MAX_POLLS = 60;
+const BATCH_COST_FACTOR = 0.5;
+const BATCH_BOUNDARY = '----mistty-memory-batch';
+const BATCH_ENDPOINT = '/v1/chat/completions';
+const BATCH_CUSTOM_ID = 'request_0';
+const BATCH_TERMINAL = new Set([ 'SUCCESS', 'FAILED', 'CANCELLED', 'TIMED_OUT', 'EXPIRED' ]);
+
+/** The options of one callMistralBatch call. */
+export interface CallMistralBatchOptions {
+  cwd: string;
+  sessionId: unknown;
+  task: string;
+  promptVersion: string;
+  messages: unknown;
+  schema: unknown;
+  model?: string;
+  root: string;
+  at?: string;
+  batchTransport?: BatchTransport;
+  sleep?: Sleep;
+}
+
+/** The result of one callMistralBatch call, fail-open on every failure. */
+export interface BatchResult {
+  value: unknown;
+  status: 'ok' | 'error';
+  model: string;
+  prompt_version: string;
+  cost_eur: number;
+  latency_ms: number;
+  cache_hit: boolean;
+  error: string | null;
+}
 
 /** The options of one callMistral call. */
 export interface CallMistralOptions {
@@ -278,6 +328,18 @@ const fetchTransport: Transport = async (url, headers, body, timeoutSeconds) => 
   return { status: response.status, body: await response.text() };
 };
 
+/** The default batch transport: a POST or GET through fetch with an abort timeout. */
+const fetchBatchTransport: BatchTransport = async (method, url, headers, body, timeoutSeconds) => {
+  const response = await fetch(url, {
+    method,
+    headers,
+    body: 'GET' === method ? undefined : body,
+    signal: AbortSignal.timeout(Math.max(1, Math.round(timeoutSeconds * 1000))),
+  });
+
+  return { status: response.status, body: await response.text() };
+};
+
 /** The default backoff sleeper. */
 const defaultSleep: Sleep = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
 
@@ -361,14 +423,20 @@ const parseSuccess = (text: string, schema: unknown): Success => {
 };
 
 /** The euro cost of one call, rounded to 6 decimals; 0 when the model is unpriced. */
-const costOf = (config: MemoryConfig, model: string, promptTokens: number, completionTokens: number): number => {
+const costOf = (
+  config: MemoryConfig,
+  model: string,
+  promptTokens: number,
+  completionTokens: number,
+  discount = 1,
+): number => {
   const price = config.mistral_prices_eur[model];
 
   if (undefined === price) {
     return 0;
   }
 
-  return Number(((promptTokens * price.input + completionTokens * price.output) / 1_000_000).toFixed(6));
+  return Number(((promptTokens * price.input + completionTokens * price.output) * discount / 1_000_000).toFixed(6));
 };
 
 /** The cache directory under a memory root. */
@@ -549,4 +617,336 @@ const call = async (options: CallMistralOptions): Promise<unknown> => {
   }
 
   return null;
+};
+
+/** Strict JSON from a batch step, or a marker on bad JSON. */
+const decodeBatchJson = (text: string): { ok: boolean; value: unknown } => {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false, value: null };
+  }
+};
+
+/** The chat completion envelope JSON from one batch output line, or null. */
+const batchEnvelope = (chosen: Record<string, unknown>): string | null => {
+  const response = chosen.response;
+
+  if (isRecord(response)) {
+    const statusCode = response.status_code;
+
+    if (undefined !== statusCode && ('number' !== typeof statusCode || !Number.isInteger(statusCode) || 200 > statusCode || 300 <= statusCode)) {
+      return null;
+    }
+
+    const inner = response.body;
+
+    if (isRecord(inner)) {
+      return JSON.stringify(inner);
+    }
+
+    if ('string' === typeof inner) {
+      return inner;
+    }
+
+    return null;
+  }
+
+  if ('choices' in chosen) {
+    return JSON.stringify(chosen);
+  }
+
+  return null;
+};
+
+/**
+ * One Mistral Batch API call, fail-open: a result object, never a throw. The
+ * cache answers before the key and the budget are checked. Upload, create,
+ * poll and download failures each log one secret-free model_call error row.
+ */
+export const callMistralBatch = async (options: CallMistralBatchOptions): Promise<BatchResult> => {
+  let fallbackModel = 'string' === typeof options.model ? options.model : '';
+
+  try {
+    const config = loadConfig(options.root);
+    fallbackModel = 'string' === typeof options.model && '' !== options.model
+      ? options.model
+      : modelFor(options.task, options.root);
+
+    return await callBatch(options, config, fallbackModel);
+  } catch {
+    return {
+      value: null,
+      status: 'error',
+      model: fallbackModel,
+      prompt_version: options.promptVersion,
+      cost_eur: 0,
+      latency_ms: 0,
+      cache_hit: false,
+      error: 'internal',
+    };
+  }
+};
+
+/** The working part of callMistralBatch, under the fail-open wrapper. */
+const callBatch = async (
+  options: CallMistralBatchOptions,
+  config: MemoryConfig,
+  model: string,
+): Promise<BatchResult> => {
+  const { cwd, sessionId, task, promptVersion, messages, schema, root, at } = options;
+  const hash = requestHash(model, promptVersion, messages, schema);
+  const transport = options.batchTransport ?? fetchBatchTransport;
+  const sleep = options.sleep ?? defaultSleep;
+  const started = Date.now();
+  const latency = (): number => Math.max(0, Date.now() - started);
+  const log = (status: string, fields: Partial<ModelCallDetails>): void => {
+    try {
+      recordModelCall(cwd, sessionId, root, {
+        task,
+        model,
+        promptVersion,
+        status,
+        latencyMs: fields.latencyMs ?? 0,
+        ...fields,
+        at: fields.at ?? at,
+      });
+    } catch {
+      // Logging is fail-open: the call result stands.
+    }
+  };
+  const result = (
+    value: unknown,
+    status: 'ok' | 'error',
+    fields: { error?: string | null; cost?: number; cacheHit?: boolean; latencyMs?: number } = {},
+  ): BatchResult => ({
+    value,
+    status,
+    model,
+    prompt_version: promptVersion,
+    cost_eur: fields.cost ?? 0,
+    latency_ms: fields.latencyMs ?? latency(),
+    cache_hit: fields.cacheHit ?? false,
+    error: fields.error ?? null,
+  });
+  const fail = (code: string, attempts: number): BatchResult => {
+    const time = latency();
+
+    log('error', { status: 'error', error: code, latencyMs: time, attempts });
+
+    return result(null, 'error', { error: code, latencyMs: time });
+  };
+
+  const cached = readCache(root, hash, schema);
+
+  if (cached.found) {
+    log('ok', { status: 'ok', latencyMs: 0, promptTokens: 0, completionTokens: 0, costEur: 0, cacheHit: true, attempts: 0 });
+
+    return result(cached.value, 'ok', { cacheHit: true, latencyMs: 0 });
+  }
+
+  const key = mistralApiKey(root);
+
+  if ('' === key) {
+    return fail('missing_key', 0);
+  }
+
+  if (dailySpend(root, at) >= config.mistral_daily_budget_eur) {
+    return fail('budget_exceeded', 0);
+  }
+
+  const baseUrl = config.mistral_base_url.replace(/\/+$/, '');
+  const timeout = config.mistral_timeout_seconds;
+  const step = async (
+    method: string,
+    url: string,
+    headers: Record<string, string>,
+    body: string,
+  ): Promise<{ payload: string | null; error: string }> => {
+    let outcome: { status: number; body: string };
+
+    try {
+      outcome = await transport(method, url, headers, body, timeout);
+    } catch (error) {
+      return { payload: null, error: transportErrorCode(error) };
+    }
+
+    if (200 > outcome.status || 300 <= outcome.status) {
+      return { payload: null, error: `http_${outcome.status}` };
+    }
+
+    return { payload: outcome.body, error: '' };
+  };
+  const bodyJson = {
+    model,
+    messages,
+    temperature: 0,
+    max_tokens: config.mistral_max_tokens,
+    response_format: { type: 'json_object' },
+  };
+  const line = JSON.stringify({ custom_id: BATCH_CUSTOM_ID, body: bodyJson });
+  const multipart = [
+    `--${BATCH_BOUNDARY}`,
+    'Content-Disposition: form-data; name="purpose"',
+    '',
+    'batch',
+    `--${BATCH_BOUNDARY}`,
+    'Content-Disposition: form-data; name="file"; filename="batch.jsonl"',
+    'Content-Type: application/jsonl',
+    '',
+    line,
+    `--${BATCH_BOUNDARY}--`,
+    '',
+  ].join('\r\n');
+  const uploadedStep = await step('POST', `${baseUrl}/files`, {
+    Authorization: `Bearer ${key}`,
+    'Content-Type': `multipart/form-data; boundary=${BATCH_BOUNDARY}`,
+    Accept: 'application/json',
+  }, multipart);
+
+  if ('' !== uploadedStep.error) {
+    return fail(uploadedStep.error, 1);
+  }
+
+  const uploaded = decodeBatchJson(uploadedStep.payload ?? '');
+  const fileId = uploaded.ok && isRecord(uploaded.value) ? uploaded.value.id : undefined;
+
+  if ('string' !== typeof fileId || '' === fileId) {
+    return fail('batch_upload', 1);
+  }
+
+  const createStep = await step('POST', `${baseUrl}/batch`, {
+    Authorization: `Bearer ${key}`,
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  }, JSON.stringify({ input_files: [ fileId ], endpoint: BATCH_ENDPOINT }));
+
+  if ('' !== createStep.error) {
+    return fail(createStep.error, 1);
+  }
+
+  const created = decodeBatchJson(createStep.payload ?? '');
+  const jobValue = created.ok && isRecord(created.value) ? created.value : null;
+  const jobId = jobValue ? jobValue.id : undefined;
+
+  if ('string' !== typeof jobId || '' === jobId || !isRecord(jobValue) || 'string' !== typeof jobValue.status) {
+    return fail('batch_create', 1);
+  }
+
+  let job: Record<string, unknown> = jobValue;
+  let polls = 0;
+
+  while (true) {
+    let statusName = String(job.status).toUpperCase();
+
+    if (BATCH_TERMINAL.has(statusName)) {
+      break;
+    }
+
+    if (polls >= BATCH_MAX_POLLS) {
+      return fail('batch_timeout', 1);
+    }
+
+    polls += 1;
+    const polled = await step('GET', `${baseUrl}/batch/${encodeURIComponent(jobId)}`, {
+      Authorization: `Bearer ${key}`,
+      Accept: 'application/json',
+    }, '');
+
+    if ('' !== polled.error) {
+      return fail(polled.error, 1);
+    }
+
+    const decoded = decodeBatchJson(polled.payload ?? '');
+
+    if (!decoded.ok || !isRecord(decoded.value) || 'string' !== typeof decoded.value.status) {
+      return fail('batch_poll', 1);
+    }
+
+    job = decoded.value;
+    statusName = String(job.status).toUpperCase();
+
+    if (BATCH_TERMINAL.has(statusName)) {
+      break;
+    }
+
+    if (polls >= BATCH_MAX_POLLS) {
+      return fail('batch_timeout', 1);
+    }
+
+    await sleep(BATCH_POLL_INTERVAL_SECONDS);
+  }
+
+  if ('SUCCESS' !== String(job.status).toUpperCase()) {
+    return fail('batch_failed', 1);
+  }
+
+  const outputFile = job.output_file;
+
+  if ('string' !== typeof outputFile || '' === outputFile) {
+    return fail('batch_output', 1);
+  }
+
+  const outputStep = await step('GET', `${baseUrl}/files/${encodeURIComponent(outputFile)}/content`, {
+    Authorization: `Bearer ${key}`,
+    Accept: 'application/jsonl',
+  }, '');
+
+  if ('' !== outputStep.error) {
+    return fail(outputStep.error, 1);
+  }
+
+  let chosen: Record<string, unknown> | null = null;
+
+  for (const rawLine of (outputStep.payload ?? '').split('\n')) {
+    if ('' === rawLine.trim()) {
+      continue;
+    }
+
+    const decoded = decodeBatchJson(rawLine);
+
+    if (!decoded.ok || !isRecord(decoded.value)) {
+      continue;
+    }
+
+    if (BATCH_CUSTOM_ID === decoded.value.custom_id) {
+      chosen = decoded.value;
+      break;
+    }
+
+    if (null === chosen) {
+      chosen = decoded.value;
+    }
+  }
+
+  if (null === chosen) {
+    return fail('batch_output', 1);
+  }
+
+  const envelope = batchEnvelope(chosen);
+
+  if (null === envelope) {
+    return fail('batch_output', 1);
+  }
+
+  const reply = parseSuccess(envelope, schema);
+
+  if (null !== reply.error) {
+    return fail(reply.error, 1);
+  }
+
+  const cost = costOf(config, model, reply.promptTokens, reply.completionTokens, BATCH_COST_FACTOR);
+
+  writeCache(root, hash, reply.value);
+  log('ok', {
+    status: 'ok',
+    latencyMs: latency(),
+    promptTokens: reply.promptTokens,
+    completionTokens: reply.completionTokens,
+    costEur: cost,
+    cacheHit: false,
+    attempts: 1,
+  });
+
+  return result(reply.value, 'ok', { cost });
 };

@@ -30,11 +30,11 @@ Label files are JSONL, one object per line. Blank and corrupt lines are skipped.
 - Stage 3A gate: shadow recall > 28.6% and precision >= 85% on David-confirmed labels, including French. Active capture writes need a separate gate row.
 - Stage 3B gate: >= 90% agreement and zero false supersedes on David-confirmed residue pairs.
 - Stage 3C gate: >= 90% prose judge agreement and bounded false blocks and retries on David-confirmed prose turns.
-- Stage 3D gate: dry-run review confirms zero deletes, no unintended expire/merge and bounded contested residue before active mode.
-- No unvalidated labels count. Every gate row records date, git SHA, label file counts, model names, prompt versions, cost and metrics.
+- Stage 3D gate: a shadow `curate` pass reviewed as a dry run confirms zero deletes, no unintended merge or expire, kept contests still visible for David, and bounded contested residue before `curator: "active"` is enabled.
+- No unvalidated labels count. Every gate row records date, git SHA, label file counts, model names, prompt versions, cost and metrics. Curator gate rows also record the dry-run review, proposal counts, applied counts, unresolved contested count and reproducibility from the shadow log.
 
 ## Evidence and safety
 
 - Shadow mode never changes store records. Active mode ships only after its gate row is recorded in `ACTIVITY_LOG.md` and Linear.
-- Model calls are logged as `model_call` rows in `measures.jsonl`; prompt text, response text, schema and API keys never enter those rows.
+- Model calls are logged as `model_call` rows in `measures.jsonl`; prompt text, response text, schema and API keys never enter those rows. Curator passes also log one `curator` row with mode, status, model, prompt version, deterministic/model/applied counts, cost, latency and unresolved contested count, never statement text.
 - Any label or eval that needs model calls uses the shared Mistral client with the 30 EUR/day cap, cache and fail-open behavior.

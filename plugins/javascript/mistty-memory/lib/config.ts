@@ -9,9 +9,10 @@
  * legacy log-only behavior, where candidates wait for `accept`.
  *
  * Stage 2 adds the Mistral client settings. Stage 3 adds capture_classifier,
- * dedup_judge and prose_judge: "off" (default) or "shadow". A missing file, bad
- * JSON or a non-object falls back to the defaults, and an invalid typed value
- * falls back on its own while the valid keys still apply. Unknown keys are ignored.
+ * dedup_judge and prose_judge: "off" (default) or "shadow"; curator adds
+ * "off" (default), "shadow" or "active". A missing file, bad JSON or a
+ * non-object falls back to the defaults, and an invalid typed value falls back
+ * on its own while the valid keys still apply. Unknown keys are ignored.
  */
 
 import fs from 'node:fs';
@@ -21,7 +22,7 @@ import path from 'node:path';
 export const CONFIG_FILE = 'config.json';
 
 /** The task names the model map accepts. */
-const MODEL_TASKS = [ 'triage', 'capture', 'dedup', 'prose' ] as const;
+const MODEL_TASKS = [ 'triage', 'capture', 'dedup', 'prose', 'curator' ] as const;
 
 /** The capture classifier modes accepted in config.json. */
 const CAPTURE_CLASSIFIER_MODES = new Set([ 'off', 'shadow' ]);
@@ -31,6 +32,9 @@ const DEDUP_JUDGE_MODES = new Set([ 'off', 'shadow' ]);
 
 /** The prose rule judge modes accepted in config.json. */
 const PROSE_JUDGE_MODES = new Set([ 'off', 'shadow' ]);
+
+/** The curator modes accepted in config.json. */
+const CURATOR_MODES = new Set([ 'off', 'shadow', 'active' ]);
 
 /** One model price, in euro per token. */
 export interface ModelPrice {
@@ -44,6 +48,7 @@ export interface MemoryConfig {
   capture_classifier: string;
   dedup_judge: string;
   prose_judge: string;
+  curator: string;
   mistral_base_url: string;
   mistral_model: string;
   mistral_models: Record<string, string>;
@@ -62,6 +67,7 @@ export const DEFAULT_CONFIG: MemoryConfig = {
   capture_classifier: 'off',
   dedup_judge: 'off',
   prose_judge: 'off',
+  curator: 'off',
   mistral_base_url: 'https://api.eu.mistral.ai/v1',
   mistral_model: 'mistral-5-nano',
   mistral_models: {
@@ -69,6 +75,7 @@ export const DEFAULT_CONFIG: MemoryConfig = {
     capture: 'ministral-8b-latest',
     dedup: 'ministral-8b-latest',
     prose: 'shieldstral-1-0-3b',
+    curator: 'ministral-8b-latest',
   },
   mistral_timeout_seconds: 15.0,
   mistral_max_tokens: 512,
@@ -141,6 +148,10 @@ export const loadConfig = (root: string): MemoryConfig => {
     config.prose_judge = raw.prose_judge;
   }
 
+  if ('string' === typeof raw.curator && CURATOR_MODES.has(raw.curator)) {
+    config.curator = raw.curator;
+  }
+
   if (isNonEmptyString(raw.mistral_base_url)) {
     config.mistral_base_url = raw.mistral_base_url;
   }
@@ -211,6 +222,9 @@ export const dedupJudge = (root: string): string => loadConfig(root).dedup_judge
 
 /** The prose rule judge mode: "off" or "shadow". */
 export const proseJudge = (root: string): string => loadConfig(root).prose_judge;
+
+/** The curator mode: "off", "shadow" or "active". */
+export const curator = (root: string): string => loadConfig(root).curator;
 
 /** The model for one task: the task's mapped model, else the default model. */
 export const modelFor = (task: string, root: string): string => {

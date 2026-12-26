@@ -11,6 +11,7 @@
     python3 bin/mistty-memory.py report [--json]
     python3 bin/mistty-memory.py eval [--capture-labels FILE] [--duplicate-labels FILE] \
         [--rule-labels FILE] [--dedup-labels FILE] [--prose-labels FILE] [--json]
+    python3 bin/mistty-memory.py curate [--json]
 
 The repo is the one holding the working directory, or --cwd. A forgotten
 record is closed with no successor, and the same key or statement is refused
@@ -37,6 +38,7 @@ sys.dont_write_bytecode = True
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
+import curator as curator_lib  # noqa: E402
 import measures  # noqa: E402
 from capture import find_candidate, mark_accepted, proposed  # noqa: E402
 from memory_store import (  # noqa: E402
@@ -92,6 +94,8 @@ def parser() -> argparse.ArgumentParser:
     evaluation.add_argument("--dedup-labels", "--dedup", "--residue-labels", dest="dedup_labels", type=Path)
     evaluation.add_argument("--prose-labels", "--prose", dest="prose_labels", type=Path)
     evaluation.add_argument("--json", action="store_true")
+    curate = commands.add_parser("curate", help="run the curator pass: deterministic merge/expire and contested digest")
+    curate.add_argument("--json", action="store_true")
     return root
 
 
@@ -262,6 +266,15 @@ def run_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_curate(args: argparse.Namespace) -> int:
+    result = curator_lib.curator_run(args.cwd)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        sys.stdout.write(curator_lib.format_curator(result))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     args = parser().parse_args(argv)
     match args.command:
@@ -279,6 +292,8 @@ def main(argv: list[str]) -> int:
             return run_report(args)
         case "eval":
             return run_eval(args)
+        case "curate":
+            return run_curate(args)
         case _:
             return run_forget(args)
 

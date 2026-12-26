@@ -1,0 +1,5 @@
+{
+  "target": "cli",
+  "input": [ "--cwd", "@REPO@", "curate" ],
+  "expect": { "exit_code": 0, "stdout": "curator is off\n" }
+}

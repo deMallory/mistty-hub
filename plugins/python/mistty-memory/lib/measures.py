@@ -23,6 +23,16 @@ Events:
                 carries "error":"<code>"; a cache hit has cache_hit true,
                 zero tokens, cost and attempts. Never prompt text, response
                 content or API keys.
+  curator      {"event":"curator","date":"...","repo":"...",
+                "session_id":"curator","mode":"shadow|active",
+                "status":"ok|error","model":"ministral-8b-latest",
+                "prompt_version":"curator-v1","model_called":true,
+                "cost_eur":0.000006,"latency_ms":12,
+                "deterministic":{"merge":1,"expire":0},
+                "model_proposals":{"merge":1,"supersede":0,"expire":0,"keep":0},
+                "applied":{"merge":0,"supersede":0,"expire":0},
+                "unresolved_contested":0}
+                One row per curator pass; no statement text.
 
 Label JSONL files for `eval` (blank lines and corrupt lines are skipped):
   capture labels    one row per judged candidate:

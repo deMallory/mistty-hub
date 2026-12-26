@@ -229,6 +229,7 @@ test('config: defaults, partial, invalid and bad JSON fall back per key', () => 
   assert.equal(partial.mistral_max_tokens, 64);
   assert.equal(partial.mistral_models.triage, 'mistral-5-flash');
   assert.equal(partial.mistral_models.capture, 'ministral-8b-latest');
+  assert.equal(partial.mistral_models.curator, 'ministral-8b-latest');
   assert.equal(partial.mistral_base_url, 'https://api.eu.mistral.ai/v1');
   assert.deepStrictEqual(partial.mistral_prices_eur['my-model'], { input: 0.5, output: 0.25 });
   assert.deepStrictEqual(partial.mistral_prices_eur['mistral-5-nano'], { input: 0.105, output: 0.3 });
@@ -243,7 +244,7 @@ test('config: defaults, partial, invalid and bad JSON fall back per key', () => 
     mistral_retry_backoff_seconds: -1,
     mistral_daily_budget_eur: -1,
     mistral_api_key: 42,
-    mistral_models: { triage: '', capture: 5, dedup: 'dedup-x', prose: 'prose-x', extra: 'ignored' },
+    mistral_models: { triage: '', capture: 5, dedup: 'dedup-x', prose: 'prose-x', curator: 7, extra: 'ignored' },
     mistral_prices_eur: {
       'mistral-5-nano': { input: -1, output: 0.3 },
       'my-model': { input: 0.5, output: 0.25 },
@@ -267,6 +268,7 @@ test('config: defaults, partial, invalid and bad JSON fall back per key', () => 
     capture: 'ministral-8b-latest',
     dedup: 'dedup-x',
     prose: 'prose-x',
+    curator: 'ministral-8b-latest',
   });
   assert.deepStrictEqual(invalid.mistral_prices_eur['mistral-5-nano'], { input: 0.105, output: 0.3 });
   assert.deepStrictEqual(invalid.mistral_prices_eur['my-model'], { input: 0.5, output: 0.25 });

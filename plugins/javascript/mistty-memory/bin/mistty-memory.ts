@@ -15,6 +15,7 @@
  *     node bin/mistty-memory.ts [--cwd <folder>] eval [--capture-labels FILE] \
  *         [--duplicate-labels FILE] [--rule-labels FILE] [--dedup-labels FILE] \
  *         [--prose-labels FILE] [--json]
+ *     node bin/mistty-memory.ts [--cwd <folder>] curate [--json]
  *
  * The repo is the one holding the working directory, or --cwd. A forgotten
  * record is closed with no successor, and the same key or statement is refused
@@ -33,6 +34,7 @@ import fs from 'node:fs';
 import { pyJson } from '../_shared/py-json.ts';
 import { CLOSED, CONTESTED, RESIGHTING, SCOPES } from '../constants/record.ts';
 import { findCandidate, markAccepted, proposed } from '../lib/capture.ts';
+import { curatorRun, formatCurator } from '../lib/curator.ts';
 import { buildReport, evaluate, formatEval, formatReport, reportJson } from '../lib/measures.ts';
 import {
   RecordError,
@@ -46,7 +48,7 @@ import {
 import type { MemoryRecord } from '../types/record.ts';
 
 /** The usage line, the way argparse prints it. */
-const USAGE = 'usage: mistty-memory [-h] [--cwd CWD] {add,list,forget,import,candidates,accept,report,eval} ...';
+const USAGE = 'usage: mistty-memory [-h] [--cwd CWD] {add,list,forget,import,candidates,accept,report,eval,curate} ...';
 
 /** The column widths of the list rows, the way the f-string pads them. */
 const STATUS_WIDTH = 10;
@@ -446,12 +448,25 @@ const runEval = (args: Args, root: string): number => {
   return 0;
 };
 
+/** curate: run one curator pass from config. */
+const runCurate = async (args: Args, root: string): Promise<number> => {
+  const result = await curatorRun(args.cwd, { root });
+
+  if (args.flags.json) {
+    process.stdout.write(`${reportJson(result)}\n`);
+  } else {
+    process.stdout.write(formatCurator(result));
+  }
+
+  return 0;
+};
+
 /** Whether the add command misses a required flag or carries two check flags. */
 const addIncomplete = (args: Args): boolean =>
   undefined === args.flags.type || undefined === args.flags.subject || undefined === args.flags.statement || 1 < checkFlagCount(args);
 
 /** One run of the CLI; the exit code goes to process.exitCode, never process.exit(). */
-const main = (argv: string[]): number => {
+const main = async (argv: string[]): Promise<number> => {
   const args = parseArgs(argv);
 
   if (null === args) {
@@ -501,6 +516,8 @@ const main = (argv: string[]): number => {
     return runReport(args, root);
   case 'eval':
     return runEval(args, root);
+  case 'curate':
+    return runCurate(args, root);
   case 'forget':
     return runForget(args, root);
   default:
@@ -510,4 +527,12 @@ const main = (argv: string[]): number => {
   }
 };
 
-process.exitCode = main(process.argv.slice(2));
+main(process.argv.slice(2)).then(
+  code => {
+    process.exitCode = code;
+  },
+  error => {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  },
+);

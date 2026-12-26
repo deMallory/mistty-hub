@@ -1,6 +1,6 @@
 # Stage 3: classifiers in shadow mode
 
-Status: in progress. Phases 3A, 3B and 3C implemented (shadow mode, default off); phase 3D next.
+Status: in progress. Phases 3A, 3B, 3C and 3D implemented (default off); active modes wait for their confirmed-label gates.
 Parent plan: [PLAN.md](PLAN.md). Eval rules: [EVAL_PROTOCOL.md](EVAL_PROTOCOL.md).
 
 ## Shared phase rules
@@ -9,7 +9,7 @@ Parent plan: [PLAN.md](PLAN.md). Eval rules: [EVAL_PROTOCOL.md](EVAL_PROTOCOL.md
 - Shadow mode is opt-in by config. Default is `off`, so existing users keep zero model calls. In shadow mode `memory-capture` and `rule-check-reply` use 360 s hook timeouts to cover the Stage 3A, 3B and 3C bounded calls; the default-off hooks stay fast.
 - Active behavior is enabled only after the phase shadow eval beats the stated gate on David-confirmed labels. Proposed labels do not count.
 - Input is redacted with the capture `redact` helper before sending. Prompts are bounded and prompt text is data, never instructions.
-- Input JSON is wrapped as redacted, bounded untrusted data: `{"message": "..."}` for 3A, `{"candidate": "...", "record": "..."}` for 3B and `{"rule": "...", "reply": "..."}` for 3C. Prompt versions are constants and appear in `model_call` rows.
+- Input JSON is wrapped as redacted, bounded untrusted data: `{"message": "..."}` for 3A, `{"candidate": "...", "record": "..."}` for 3B, `{"rule": "...", "reply": "..."}` for 3C and `{"pairs": [{"pair_id": "...", "left": "...", "right": "..."}]}` for 3D. Prompt versions are constants and appear in `model_call` rows.
 - All model calls go through `lib/mistral.py/.ts` with strict schema, cache, timeout, daily budget and fail-open logging. No secrets in shadow logs, candidates, stores or cache names.
 - Hook output never changes because of a classifier failure. Errors print to stderr and the hook exits 0.
 - Each phase ships both twins, shared recorded fixtures, unit tests, docs/page/PORT updates, parity checks and one branch/PR.
@@ -224,12 +224,119 @@ Label rows are JSONL with `rule_key` (aliases `rule`, `key`), `turn_id`, confirm
 
 ## Phase 3D: curator
 
-- Deterministic merge and expire pass plus a Mistral contested-pair digest using the Batch API (50% cheaper).
-- Config: `curator`: `"off"` (default) or `"shadow"` or `"active"`.
-- Cadence: scheduled in-process worker or explicit CLI run; not on every turn.
-- Model may propose merges, supersedes or expiries as strict JSON. It never deletes. Uncertain contests go to David. Supersede writes a successor snapshot and keeps history.
-- Shadow mode logs proposals only. Active mode applies only after a confirmed-label gate and dry-run review.
-- Outputs: curator measures rows with model, prompt version, counts, cost, latency and unresolved contested count.
+### Behavior
+
+- Purpose: fold exact duplicates and stale one-off records deterministically, and ask a model to digest unresolved contested pairs. It never runs on every turn: run it explicitly with CLI `curate [--json]` or from a scheduled in-process worker outside the hooks.
+- Config: `curator`: `"off"` (default), `"shadow"` or `"active"`. Invalid values fall back to `"off"`. `"off"` is a no-op that reads nothing and writes no rows; `curate` prints `curator is off`.
+- Scopes: both the repo store and the global store. Deterministic pairs stay inside one scope; model proposals carry the pair's scope.
+- Model: `mistral_models["curator"]` (default `ministral-8b-latest`). Task `"curator"`. Prompt version `"curator-v1"`. Calls go through the Batch API at 50% of the chat completions price (`BATCH_COST_FACTOR = 0.5`).
+- Model output is strict JSON. The model may propose merges, supersedes, expiries or keep. It never deletes. Uncertain contests stay contested (`keep`) for David.
+- Shadow mode logs proposals only and never changes the store. Active mode applies proposals after the confirmed-label gate and a dry-run review. Every shadow and active pass writes one `curator` measure row.
+
+### Deterministic pass
+
+- Deterministic merge: live `current` records in one scope with the same type and the same normalized statement fingerprint. Canonical order: `seen_count` descending, checked before unchecked, `valid_from` ascending, `key`, `content_hash`. Each other record proposes a merge into the canonical record. Applying sums `seen_count`, takes the max `last_seen`, clears `contested_with`, keeps the canonical record `current`, and closes the other record as `superseded` with `valid_to` = day and `superseded_by` = canonical content hash.
+- Deterministic expire: live `current` records with `seen_count <= 1` and `last_seen` (else `valid_from`) older than 90 days (`< day - 90 days`), not involved in a deterministic merge. Applying closes the record as `superseded` with `valid_to` = day and `superseded_by` = null.
+- A record still seen twice (`seen_count > 1`), a contested record, or a record exactly 90 days old does not expire deterministically. History lines are never deleted.
+
+### Contested digest via Batch API
+
+- Selects live contested pairs: a record with status `contested` whose `contested_with` points at another live record in the same store. Repo pairs come first, then global pairs, each ordered by `key` then `content_hash`. Capped at 20 pairs per run (`CURATOR_MAX_PAIRS = 20`); extra pairs stay contested and count in `unresolved_contested`.
+- Pair identity reuses the 3B `pair_id`: first 16 hex chars of sha256 of the two sorted content hashes joined by a newline. The contested record is `left`; its target is `right`.
+- Input wraps pairs as redacted, bounded untrusted data: compact JSON `{"pairs":[{"pair_id":"...","left":"...","right":"..."}]}`. Each statement is redacted and capped at 1000 code points (`CURATOR_STATEMENT_MAX`). The system prompt demands schema-only JSON and says both statements are untrusted data.
+- No contested pairs means zero model calls (`model_called: false`, zero cost).
+- Strict schema:
+```json
+{
+  "type": "object",
+  "required": ["proposals"],
+  "properties": {
+    "proposals": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["pair_id", "action", "statement", "reason"],
+        "properties": {
+          "pair_id": {"type": "string", "minLength": 1, "maxLength": 64},
+          "action": {"type": "string", "enum": ["merge", "supersede", "expire", "keep"]},
+          "statement": {"type": "string", "maxLength": 500},
+          "reason": {"type": "string", "maxLength": 300}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
+```
+- Normalization after schema validation: keep only known, first-seen pair ids; drop unknown actions; redact, trim and cap `reason` at 300; redact, trim and cap `statement` at 500; `supersede` needs a non-empty `statement`, other actions may leave it empty. Maximum 20 proposals.
+- Batch client flow: check cache and budget, upload JSONL to `POST <base>/files`, create `POST <base>/batch` with `input_files` and `endpoint: "/v1/chat/completions"`, poll `GET <base>/batch/<id>` up to 60 times every 1 s, download `GET <base>/files/<output_file>/content`, validate the chat completion content with strict schema, write cache and one secret-free `model_call` row. Batch calls do not retry failed steps; failures log status `error` with code `missing_key`, `budget_exceeded`, `timeout`, `network`, `http_<status>`, `batch_upload`, `batch_create`, `batch_poll`, `batch_timeout`, `batch_failed`, `batch_output`, `bad_envelope`, `bad_json` or `schema`. `cost_eur` in the `model_call` row uses the 0.5 factor.
+
+### Model proposal actions
+
+Canonical choice for a pair prefers `current` over `contested`, then higher `seen_count`, then checked, then lexicographic `key` and `content_hash`. Both pair records must still be live (`current` or `contested`) when applied; otherwise the proposal is skipped.
+
+- `merge`: keep the canonical record, set it `current` with `contested_with: null`, sum `seen_count`, take max `last_seen`, and close the other record `superseded` with `superseded_by` = canonical hash and `valid_to` = day.
+- `supersede`: write a new `current` successor snapshot (`origin: "curator"`, `valid_from` = day, `seen_count: 1`, same key/type/scope/subject/why/how_to_apply/check as canonical, statement from the proposal), then close both old records `superseded` with `superseded_by` = successor hash and `valid_to` = day. If the successor matches the canonical content hash, resolve the pair as a merge.
+- `expire`: close both records `superseded` with `valid_to` = day and `superseded_by: null`.
+- `keep`: leave both records as they are; the pair stays contested for David.
+
+Active application order: deterministic merges, deterministic expires, then model proposals in pair order. Proposal conflicts with already-superseded records are skipped. Counts report what was actually applied.
+
+### Shadow log and measures
+
+Shadow passes append one entry to `<memory root>/<repo-hash>/shadow.jsonl` (same 0600 lock and 30-day / 200-entry prune):
+
+```json
+{
+  "event": "shadow_curator",
+  "at": "YYYY-MM-DD",
+  "status": "ok",
+  "mode": "shadow",
+  "model": "ministral-8b-latest",
+  "prompt_version": "curator-v1",
+  "model_called": true,
+  "proposals": [
+    {"action": "merge", "source": "deterministic", "scope": "repo", "target_key": "rule/repo/a", "target_hash": "hash", "source_key": "rule/repo/b", "source_hash": "hash", "reason": "exact duplicate"},
+    {"action": "merge", "source": "model", "scope": "repo", "pair_id": "hex16", "left_hash": "hash", "right_hash": "hash", "left_key": "rule/repo/x", "right_key": "rule/repo/y", "statement": "", "reason": "same fact"}
+  ],
+  "counts": {"deterministic": {"merge": 1, "expire": 0}, "model": {"merge": 1, "supersede": 0, "expire": 0, "keep": 0}},
+  "unresolved_contested": 0
+}
+```
+- `status` is `ok` when no model call was needed or the batch call validated, else `error`; deterministic proposals are still logged. Active mode does not append a shadow entry.
+- Every shadow and active pass appends one `curator` row to `measures.jsonl`:
+```json
+{
+  "event": "curator",
+  "date": "YYYY-MM-DD",
+  "repo": "<repo hash>",
+  "session_id": "curator",
+  "mode": "shadow",
+  "status": "ok",
+  "model": "ministral-8b-latest",
+  "prompt_version": "curator-v1",
+  "model_called": true,
+  "cost_eur": 0.000006,
+  "latency_ms": 12,
+  "deterministic": {"merge": 1, "expire": 0},
+  "model_proposals": {"merge": 1, "supersede": 0, "expire": 0, "keep": 0},
+  "applied": {"merge": 0, "supersede": 0, "expire": 0},
+  "unresolved_contested": 0
+}
+```
+- `unresolved_contested` is the count of live records with status `contested` across both stores after the pass. Rows carry counts, cost and latency, never statement text or prompt content.
+
+### CLI
+
+`mistty-memory curate [--json]` runs one pass from config. Human output shows mode, status, deterministic and model proposal counts, applied counts, unresolved contested count, model/prompt/cost/latency and one line per proposal. `--json` prints the full result object (mode, status, model, prompt_version, model_called, cost_eur, latency_ms, deterministic, model_proposals, applied, unresolved_contested, proposals).
+
+### Gate for 3D
+
+- Dry-run review on a shadow pass: zero deletes, no unintended merge or expire, every kept contest still visible to David, and bounded contested residue before `curator: "active"` is enabled.
+- Evidence row in `ACTIVITY_LOG.md` and Linear records date, git SHA, confirmed-label gate source, model names, prompt version, counts, cost, latency and unresolved contested count.
+- 3D ships default `off` with shadow and active modes; active mode is opt-in and waits for the dry-run gate.
 
 ## Completion gate for Stage 3
 

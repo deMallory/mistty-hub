@@ -126,6 +126,26 @@ prose judge retries: 1
 
 The shadow gate is in `plugins/memory/STAGE3.md`.
 
+## Curator (Stage 3D)
+
+Stage 3D adds `curator` to `config.json`. It defaults to `"off"` and does not run on every turn. Run one pass explicitly with `curate` or schedule it as a separate worker:
+
+```bash
+python3 bin/mistty-memory.py curate --json
+```
+
+Set `curator` to `"shadow"` to log proposals only, or `"active"` to apply them after the dry-run gate:
+
+```json
+{"curator": "shadow"}
+```
+
+A pass first finds exact duplicate current records in each scope and stale one-off current records unseen for 90 days. Canonical duplicates keep the higher `seen_count` (checked rules, older `valid_from`, key and hash break ties). It then sends up to 20 unresolved contested pairs to `mistral_models.curator` (default Ministral 3 8B) through the Batch API at 50% price, with task `curator` and prompt `curator-v1`. Pair statements are redacted and bounded to 1000 code points; the strict reply schema allows `merge`, `supersede`, `expire` or `keep` with a redacted reason up to 300 characters and an optional successor statement up to 500. `keep` leaves the contest for David.
+
+Shadow mode never changes the store. It appends one `shadow_curator` entry with the deterministic and model proposals to `shadow.jsonl` and one `curator` row to `measures.jsonl` with mode, status, model, prompt version, deterministic/model/applied counts, cost, latency and unresolved contested count. Active mode applies deterministic merges, deterministic expires, then model proposals; `supersede` writes a successor snapshot with origin `curator` and closes both old records with `superseded_by`, never deleting a line. Output is human text or `--json` with the same counts and proposals.
+
+The curator's batch client uses `POST /files`, `POST /batch`, poll `GET /batch/<id>` and `GET /files/<output_file>/content`, with the same cache, budget, strict schema and fail-open rows as chat calls. The two recorded fixtures are `plugins/fixtures/mistty-memory/mistral/curator-merge.json` and `curator-supersede.json`. The dry-run gate is in `plugins/memory/STAGE3.md`.
+
 ## Why it works this way
 
 Records live per repo in an append-only JSONL log, and before each main-session turn the recall hook ranks them against your message with BM25 and hands the best few to the model, once per session. Capture scores prompts in the pre_agent hook and, during the soak, admits new candidates automatically while logging every decision to measures; the memory skill still uses the same CLI, so you can audit, list and forget every record yourself. A near-duplicate bumps a count instead of adding a record, and a forgotten record never comes back.

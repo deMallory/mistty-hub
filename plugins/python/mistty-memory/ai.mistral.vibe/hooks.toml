@@ -36,7 +36,8 @@ command = "python3 \"${PLUGIN_ROOT}/hooks/memory_capture.py\""
 # and every agent, subagents included; the reply hook allows a subagent turn
 # itself, since a retry there would replace the report the parent receives.
 # Optional prose_judge "shadow" runs the Stage 3C prose rule judge on the
-# main-session reply and logs shadow.jsonl only.
+# main-session reply and logs shadow.jsonl only. The Stage 3D curator is not a
+# hook: run `mistty-memory curate` or schedule it itself.
 
 [[hooks]]
 name = "rule-check-call"

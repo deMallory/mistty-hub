@@ -1,12 +1,13 @@
-"""No-network-safe Mistral chat client foundation for mistty-memory. Stdlib only.
+"""No-network-safe Mistral chat client for mistty-memory. Stdlib only.
 
-Stage 2 lays the client down before any classifier calls a model. The client
-reads the shared config, posts to <base url>/chat/completions through an
+Stage 2 lays down the chat completions client; Stage 3D adds the Batch API
+path with its 50% price factor. The client reads the shared config, posts to
+<base url>/chat/completions or the batch files/batch endpoints through an
 injectable transport (urllib by default), validates the reply content against
 a local JSON Schema subset, caches verified values under the memory root and
 logs one secret-free model_call row per call. It never raises to the caller:
-every failure returns None and logs an error row, and logging itself is
-fail-open.
+every failure returns None (or an error batch result) and logs an error row,
+and logging itself is fail-open.
 
 No prompt text, messages, schema, response content, API key or Authorization
 header ever reaches a measure row, a cache file name or stderr. Cache files
@@ -25,6 +26,7 @@ import tempfile
 import time
 from typing import Any, Callable, NamedTuple
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from config import load_config, mistral_api_key, model_for
@@ -32,9 +34,17 @@ from measures import read_measures, record_model_call
 from memory_store import memory_root, today
 
 Transport = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes]]
+BatchTransport = Callable[[str, str, dict[str, str], bytes, float], tuple[int, bytes]]
 Sleep = Callable[[float], None]
 
 CACHE_SEGMENTS = ("cache", "mistral")
+BATCH_POLL_INTERVAL_SECONDS = 1.0
+BATCH_MAX_POLLS = 60
+BATCH_COST_FACTOR = 0.5
+BATCH_BOUNDARY = "----mistty-memory-batch"
+BATCH_ENDPOINT = "/v1/chat/completions"
+BATCH_CUSTOM_ID = "request_0"
+BATCH_TERMINAL = frozenset({"SUCCESS", "FAILED", "CANCELLED", "TIMED_OUT", "EXPIRED"})
 TYPE_NAMES = frozenset({"object", "array", "string", "number", "integer", "boolean", "null"})
 RETRYABLE_STATUSES = frozenset({408, 429})
 _MISS = object()
@@ -210,6 +220,23 @@ def _urllib_transport(url: str, headers: dict[str, str], body: bytes, timeout_se
         raise
 
 
+def _urllib_batch_transport(
+    method: str, url: str, headers: dict[str, str], body: bytes, timeout_seconds: float
+) -> tuple[int, bytes]:
+    """Batch API step through urllib: POST or GET, returning (status, body)."""
+    data = None if method == "GET" else body
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+    except urllib.error.URLError as error:
+        if isinstance(error.reason, TimeoutError):
+            raise TimeoutError(f"timed out after {timeout_seconds} seconds") from error
+        raise
+
+
 def _cache_dir(root: Path) -> Path:
     return root.joinpath(*CACHE_SEGMENTS)
 
@@ -286,11 +313,15 @@ def _parse_success(payload: bytes, schema: Any) -> _Reply:
     )
 
 
-def _cost_eur(config: dict[str, Any], model: str, prompt_tokens: int, completion_tokens: int) -> float:
+def _cost_eur(
+    config: dict[str, Any], model: str, prompt_tokens: int, completion_tokens: int, discount: float = 1.0
+) -> float:
     prices = config["mistral_prices_eur"].get(model)
     if not isinstance(prices, dict):
         return 0.0
-    return round((prompt_tokens * prices["input"] + completion_tokens * prices["output"]) / 1_000_000, 6)
+    return round(
+        (prompt_tokens * prices["input"] + completion_tokens * prices["output"]) * discount / 1_000_000, 6
+    )
 
 
 def _spent_on(root: Path, day: str) -> float:
@@ -461,3 +492,297 @@ def _call(
                 pause(delay)
     log("error", error=failure, latency_ms=elapsed_ms(), attempts=attempts)
     return None
+
+
+def call_mistral_batch(
+    cwd: Path,
+    session_id: Any,
+    task: str,
+    prompt_version: str,
+    messages: Any,
+    schema: Any,
+    *,
+    model: str | None = None,
+    root: Path | None = None,
+    at: str | None = None,
+    batch_transport: BatchTransport | None = None,
+    sleep: Sleep | None = None,
+) -> dict[str, Any]:
+    """One Batch API call with cache, budget, polling, schema validation and measure rows.
+
+    Returns a result dict with value, status, model, prompt_version, cost_eur,
+    latency_ms, cache_hit and error. Never raises to the caller. Batch calls
+    cost half the chat completions rate (BATCH_COST_FACTOR) and never retry a
+    failed step.
+    """
+    fallback_model = model or ""
+    try:
+        base = root or memory_root()
+        fallback_model = model or model_for(task, base)
+        return _call_batch(
+            cwd,
+            session_id,
+            task,
+            prompt_version,
+            messages,
+            schema,
+            model=fallback_model,
+            root=base,
+            at=at,
+            batch_transport=batch_transport,
+            sleep=sleep,
+        )
+    except Exception:
+        return {
+            "value": None,
+            "status": "error",
+            "model": fallback_model,
+            "prompt_version": prompt_version,
+            "cost_eur": 0.0,
+            "latency_ms": 0,
+            "cache_hit": False,
+            "error": "internal",
+        }
+
+
+def _decode_batch_json(payload: bytes) -> Any:
+    """Strict JSON from a batch step; _MISS on bad UTF-8 or bad JSON."""
+    try:
+        return _strict_loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return _MISS
+
+
+def _batch_envelope(chosen: dict[str, Any]) -> bytes | None:
+    """The chat completion envelope bytes from one batch output line, or None."""
+    response = chosen.get("response")
+    if isinstance(response, dict):
+        status_code = response.get("status_code")
+        if status_code is not None:
+            if isinstance(status_code, bool) or not isinstance(status_code, int) or not (200 <= status_code < 300):
+                return None
+        inner = response.get("body")
+        if isinstance(inner, dict):
+            return json.dumps(inner, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if isinstance(inner, str):
+            return inner.encode("utf-8")
+        return None
+    if "choices" in chosen:
+        return json.dumps(chosen, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return None
+
+
+def _call_batch(
+    cwd: Path,
+    session_id: Any,
+    task: str,
+    prompt_version: str,
+    messages: Any,
+    schema: Any,
+    *,
+    model: str,
+    root: Path,
+    at: str | None,
+    batch_transport: BatchTransport | None,
+    sleep: Sleep | None,
+) -> dict[str, Any]:
+    config = load_config(root)
+    day = at or today()
+    send = batch_transport if batch_transport is not None else _urllib_batch_transport
+    pause = sleep if sleep is not None else time.sleep
+    started = time.monotonic()
+
+    def log(status: str, **fields: Any) -> None:
+        try:
+            record_model_call(
+                cwd,
+                session_id,
+                task=task,
+                model=model,
+                prompt_version=prompt_version,
+                status=status,
+                root=root,
+                at=at,
+                **fields,
+            )
+        except Exception:
+            pass
+
+    def elapsed_ms() -> int:
+        return max(0, int((time.monotonic() - started) * 1000))
+
+    def result(
+        value: Any,
+        status: str,
+        *,
+        error: str | None = None,
+        cost: float = 0.0,
+        cache_hit: bool = False,
+        latency_ms: int | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "value": value,
+            "status": status,
+            "model": model,
+            "prompt_version": prompt_version,
+            "cost_eur": cost,
+            "latency_ms": elapsed_ms() if latency_ms is None else latency_ms,
+            "cache_hit": cache_hit,
+            "error": error,
+        }
+
+    def fail(code: str, attempts: int) -> dict[str, Any]:
+        log("error", error=code, latency_ms=elapsed_ms(), attempts=attempts)
+        return result(None, "error", error=code)
+
+    digest = request_hash(model, prompt_version, messages, schema)
+    cached = _read_cache(root, digest, schema)
+    if cached is not _MISS:
+        log("ok", latency_ms=0, cost_eur=0, cache_hit=True)
+        return result(cached, "ok", cache_hit=True, latency_ms=0)
+
+    key = mistral_api_key(root)
+    if not key:
+        return fail("missing_key", 0)
+
+    if _spent_on(root, day) >= config["mistral_daily_budget_eur"]:
+        return fail("budget_exceeded", 0)
+
+    base_url = config["mistral_base_url"].rstrip("/")
+    timeout = float(config["mistral_timeout_seconds"])
+    def step(method: str, url: str, headers: dict[str, str], body: bytes) -> tuple[bytes | None, str]:
+        try:
+            status, payload = send(method, url, headers, body, timeout)
+        except TimeoutError:
+            return None, "timeout"
+        except Exception:
+            return None, "network"
+        if not (200 <= status < 300):
+            return None, f"http_{status}"
+        return payload, ""
+
+    body_json = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0,
+        "max_tokens": config["mistral_max_tokens"],
+        "response_format": {"type": "json_object"},
+    }
+    line = json.dumps(
+        {"custom_id": BATCH_CUSTOM_ID, "body": body_json},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    multipart = (
+        f"--{BATCH_BOUNDARY}\r\n"
+        'Content-Disposition: form-data; name="purpose"\r\n\r\n'
+        "batch\r\n"
+        f"--{BATCH_BOUNDARY}\r\n"
+        'Content-Disposition: form-data; name="file"; filename="batch.jsonl"\r\n'
+        "Content-Type: application/jsonl\r\n\r\n"
+    ).encode("utf-8") + line + f"\r\n--{BATCH_BOUNDARY}--\r\n".encode("utf-8")
+    upload_headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": f"multipart/form-data; boundary={BATCH_BOUNDARY}",
+        "Accept": "application/json",
+    }
+    payload, error = step("POST", f"{base_url}/files", upload_headers, multipart)
+    if error:
+        return fail(error, 1)
+    uploaded = _decode_batch_json(payload or b"")
+    file_id = uploaded.get("id") if isinstance(uploaded, dict) else None
+    if not isinstance(file_id, str) or not file_id:
+        return fail("batch_upload", 1)
+
+    create_headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    create_body = json.dumps(
+        {"input_files": [file_id], "endpoint": BATCH_ENDPOINT},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    payload, error = step("POST", f"{base_url}/batch", create_headers, create_body)
+    if error:
+        return fail(error, 1)
+    job = _decode_batch_json(payload or b"")
+    job_id = job.get("id") if isinstance(job, dict) else None
+    if not isinstance(job_id, str) or not job_id or not isinstance(job.get("status"), str):
+        return fail("batch_create", 1)
+
+    polls = 0
+    while True:
+        status_name = str(job.get("status", "")).upper()
+        if status_name in BATCH_TERMINAL:
+            break
+        if polls >= BATCH_MAX_POLLS:
+            return fail("batch_timeout", 1)
+        polls += 1
+        get_headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+        url = f"{base_url}/batch/{urllib.parse.quote(job_id, safe='')}"
+        payload, error = step("GET", url, get_headers, b"")
+        if error:
+            return fail(error, 1)
+        job = _decode_batch_json(payload or b"")
+        if not isinstance(job, dict) or not isinstance(job.get("status"), str):
+            return fail("batch_poll", 1)
+        status_name = str(job.get("status")).upper()
+        if status_name in BATCH_TERMINAL:
+            break
+        if polls >= BATCH_MAX_POLLS:
+            return fail("batch_timeout", 1)
+        pause(BATCH_POLL_INTERVAL_SECONDS)
+
+    if status_name != "SUCCESS":
+        return fail("batch_failed", 1)
+    output_file = job.get("output_file")
+    if not isinstance(output_file, str) or not output_file:
+        return fail("batch_output", 1)
+    output_headers = {"Authorization": f"Bearer {key}", "Accept": "application/jsonl"}
+    url = f"{base_url}/files/{urllib.parse.quote(output_file, safe='')}/content"
+    payload, error = step("GET", url, output_headers, b"")
+    if error:
+        return fail(error, 1)
+    try:
+        text = (payload or b"").decode("utf-8")
+    except UnicodeDecodeError:
+        return fail("batch_output", 1)
+    chosen: dict[str, Any] | None = None
+    for raw_line in text.split("\n"):
+        if not raw_line.strip():
+            continue
+        try:
+            item = _strict_loads(raw_line)
+        except ValueError:
+            continue
+        if not isinstance(item, dict):
+            continue
+        if item.get("custom_id") == BATCH_CUSTOM_ID:
+            chosen = item
+            break
+        if chosen is None:
+            chosen = item
+    if chosen is None:
+        return fail("batch_output", 1)
+    envelope = _batch_envelope(chosen)
+    if envelope is None:
+        return fail("batch_output", 1)
+    reply = _parse_success(envelope, schema)
+    if reply.error:
+        return fail(reply.error, 1)
+    cost = _cost_eur(config, model, reply.prompt_tokens, reply.completion_tokens, BATCH_COST_FACTOR)
+    try:
+        _write_cache(root, digest, reply.value)
+    except Exception:
+        pass
+    log(
+        "ok",
+        latency_ms=elapsed_ms(),
+        prompt_tokens=reply.prompt_tokens,
+        completion_tokens=reply.completion_tokens,
+        cost_eur=cost,
+        attempts=1,
+    )
+    return result(reply.value, "ok", cost=cost)
