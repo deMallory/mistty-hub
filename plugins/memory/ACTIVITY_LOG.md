@@ -3,6 +3,33 @@
 Append newest first. One entry per meaningful action, with date, branch/commit when known,
 proof and Linear reference.
 
+## 2026-12-26 (Stage 1 merge, wiring and live baseline)
+
+- Merged Stage 1 branches `room/session-recall-zxwr` (ba192a4) and `room/capture-measures-6zfp`
+  (a5e0cde) into `feat/memory-stage1` (merge commits 8e22550, 4004863); kept both fixture targets
+  `session-start` and `capture`.
+- Wired live measurement rows in both twins: `memory_recall` and `memory_session_start` call
+  `record_recall`; `rule-check-call` and `rule-check-reply` call `record_rule_denial`; each call is
+  fail-open and never changes the hook reply. Added shared fixtures for recall measures and rule
+  denial measures, and updated parity tests to normalise the repo hash inside `measures.jsonl`.
+- Updated both `hooks.toml` comments plus README, EXAMPLES, PORT and the plugin page. Code and docs
+  commit: `1bdbbe8` on `feat/memory-stage1`.
+- Verification (2026-12-26, Node v24.22.1, Python 3.11.2): `python3 scripts/build.py` checked 30
+  plugins, no problems; Python memory suite 129 tests OK and every other plugin Python suite OK;
+  Node plugin suites 571 tests OK; `npx tsc --noEmit` clean; `npm run lint` 0 errors (30 existing
+  warnings). `npm ci` was needed after the machine move.
+- Live disposable-`VIBE_HOME` run on both twins (same scenario): `session_start` injected 2 rules
+  most seen first; `pre_agent` recall sent nothing again in the same session; capture auto-wrote
+  1 new record; a checked rule denied a tool call; `measures.jsonl` had 1 recall row (2 records),
+  1 capture row (`stored`/`new`), 1 rule denial row; `report --json` tallied store 3 current and
+  those 3 measure events; `eval --json` on synthetic labels returned duplicate_rate 0.5, capture
+  precision 1, capture recall 1, rule adherence 1.
+- Baseline metrics recorded before any model call (source: ORL survey / memory-evals on the
+  labelled set): capture recall 28.6%, capture precision 85.7%, duplicate rate 13.3%, French 0/6,
+  synthetic rule adherence 50%. Stage 1 added no model calls, so the Stage 2 Mistral work starts
+  from these baselines. Note: the plan lives in `plugins/memory/PLAN.md` because `docs/` is
+  gitignored.
+
 ## 2026-12-26
 
 - Read Linear Agentic memory project via Linear MCP. Project marked Completed but MTY-1011 in progress,
