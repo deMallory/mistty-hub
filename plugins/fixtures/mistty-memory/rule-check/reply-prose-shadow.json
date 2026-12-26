@@ -1,0 +1,23 @@
+{
+  "target": "rule-check-reply",
+  "input": {
+    "hook_event_name": "post_agent",
+    "session_id": "s1",
+    "parent_session_id": null,
+    "cwd": "@REPO@",
+    "response_text": "The build is broken because the configuration file has a missing comma and the deployment script cannot parse it.",
+    "turn_id": "t1"
+  },
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/records.jsonl": "@state/record-prose-rule.jsonl",
+    "mistty-hub/memory/config.json": "{\"prose_judge\": \"shadow\"}",
+    "mistty-hub/memory/cache/mistral/ed8433338b861f8e6c572b4083009d83b78564f4d3a00d920610c1b3bc5c79f1.json": "{\"value\": {\"violated\": true, \"how_to_apply\": \"Answer in short sentences.\"}}"
+  },
+  "expect": {
+    "exit_code": 0,
+    "reply": null,
+    "files": {
+      "mistty-hub/memory/@REPO_HASH@/shadow.jsonl": "{\"event\": \"shadow_prose\", \"at\": \"@TODAY@\", \"turn_id\": \"t1\", \"rule_key\": \"rule/repo/short-answers\", \"rule_hash\": \"cbe8c61eb6343ac3\", \"rule_statement\": \"Always answer in short sentences.\", \"status\": \"ok\", \"violated\": true, \"how_to_apply\": \"Answer in short sentences.\", \"model\": \"shieldstral-1-0-3b\", \"prompt_version\": \"prose-judge-v1\", \"fallback\": false}\n"
+    }
+  }
+}

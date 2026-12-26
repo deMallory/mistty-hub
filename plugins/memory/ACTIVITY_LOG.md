@@ -3,6 +3,17 @@
 Append newest first. One entry per meaningful action, with date, branch/commit when known,
 proof and Linear reference.
 
+## 2026-12-26 (Stage 3C prose rule judge shadow mode)
+
+- Added `prose_judge` config (`off` default, `shadow` opt-in) in both twins, plus `lib/prose_judge.py/.ts`.
+- Reply hook (`rule-check-reply`) runs the shadow pass after deterministic checks in main sessions only; subagents are skipped. It gathers live `rule` records without a deterministic check, repo scope first then global scope, one per key.
+- Up to 3 rules judged per turn and at most 1 judge call per rule per turn. Existing `shadow_prose` rows for the same turn count toward the cap and skip that rule for the rest of the turn; errors retry on a later turn.
+- Input wraps redacted, 4000-code-point-bounded `{"rule","reply"}` JSON as untrusted data. Strict schema `{violated: boolean, how_to_apply: string max 300}`; `how_to_apply` redacted, trimmed and capped at 300 code points; empty allowed unless violated, which triggers fallback.
+- Primary call uses `mistral_models.prose` (default Shieldstral 1.0 3B), task `prose_judge`, prompt `prose-judge-v1`. On failure or invalid value, falls back to `mistral_models.dedup` (default Ministral 3 8B) with prompt `prose-judge-v1-fallback`. `fallback` records whether the second call ran; `model` and `prompt_version` record the final attempt; both failing yields status `error`.
+- Shadow entries use `shadow.jsonl` event `shadow_prose` with `turn_id`, `rule_key`, `rule_hash`, redacted `rule_statement`, status, violated, redacted `how_to_apply`, model, prompt version and fallback. Store and hook reply are unchanged; shadow errors print to stderr and exit 0.
+- `eval --prose-labels` (alias `--prose`) adds `prose_judge_agreement` and `prose_judge` counts (`total`, `agreed`, `false_blocks`, `retries`), plus three human lines. Labels use `rule_key`/`rule`/`key` plus `turn_id`, confirmed `violated` and optional `how_to_apply`.
+- Added recorded fixtures `prose-violated.json`, `prose-not-violated.json`, `prose-fallback.json`, `state/record-prose-rule.jsonl`, hook fixture `reply-prose-shadow.json` and CLI fixture `eval-prose.json`; updated existing eval fixtures for the new fields. New Python and JS tests (16 each) cover config, redaction/bounds, verdict normalization, request hashes, rule selection, fallback paths, both-fail error, cap and same-turn skip, error retry, cache-backed hook, deterministic deny preservation, subagent skip, eval and redaction. Updated docs, page, PORT, hooks.toml (`rule-check-reply` timeout 360 s) and ledger.
+
 ## 2026-12-26 (Stage 3B dedup residue judge shadow mode)
 
 - Added `dedup_judge` config (`off` default, `shadow` opt-in) in both twins, plus `lib/dedup_judge.py/.ts`.

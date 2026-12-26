@@ -38,12 +38,20 @@
  *   rule labels       {"rule":"rule/repo/subject","adhered":true}
  *                     Aliases for adhered: followed, complied, ok, pass, label.
  *                     rule_adherence = adhered rows / labelled rows.
+ *   prose labels      {"rule_key":"rule/repo/subject","turn_id":"t1",
+ *                     "violated":true,"how_to_apply":"..."}
+ *                     rule_key aliases: rule, key. Matches shadow_prose entries
+ *                     by rule key and turn id; false_blocks count violated=true
+ *                     where confirmed violated=false; retries count predicted
+ *                     violated=true.
  *
  * Eval JSON has duplicate_rate, capture_precision, capture_recall,
- * shadow_capture_precision, shadow_capture_recall, dedup_judge_agreement and
- * rule_adherence (null when a denominator is zero) plus the raw counts. Shadow
- * capture scores the Stage 3A shadow log against the same capture labels; dedup
- * judge agreement scores Stage 3B shadow_dedup entries against residue labels.
+ * shadow_capture_precision, shadow_capture_recall, dedup_judge_agreement,
+ * prose_judge_agreement and rule_adherence (null when a denominator is zero)
+ * plus the raw counts. Shadow capture scores the Stage 3A shadow log against
+ * the same capture labels; dedup judge agreement scores Stage 3B shadow_dedup
+ * entries against residue labels; prose judge agreement scores Stage 3C
+ * shadow_prose entries against prose labels.
  */
 
 import fs from 'node:fs';
@@ -64,6 +72,8 @@ const HALF = 0.5;
 const DECIMALS = 4;
 const RESIDUE_EVENT = 'shadow_dedup';
 const RESIDUE_VERDICTS = new Set([ 'same', 'different', 'contradicts', 'unsure' ]);
+const PROSE_EVENT = 'shadow_prose';
+const PROSE_BOOL_KEYS = [ 'violated' ] as const;
 const CAPTURE_BOOL_KEYS = [ 'keep', 'capture', 'worthy', 'expected', 'positive', 'label' ] as const;
 const RULE_BOOL_KEYS = [ 'adhered', 'followed', 'complied', 'ok', 'pass', 'label' ] as const;
 const TRUE_WORDS = new Set([ 'true', 'yes', '1', 'keep', 'positive', 'good', 'adhered', 'followed', 'pass' ]);
@@ -755,16 +765,81 @@ const evalRules = (labels: string | null): Row => {
   return { total, adhered, violated: total - adhered, rate: ratio(adhered, total) };
 };
 
+const evalProseShadow = (cwd: string, root: string, labels: string | null): Row => {
+  let total = 0;
+  let agreed = 0;
+  let falseBlocks = 0;
+  let retries = 0;
+
+  if (null !== labels) {
+    const byPair = new Map<string, boolean>();
+
+    for (const entry of readShadow(cwd, root)) {
+      if (PROSE_EVENT !== entry.event || 'ok' !== entry.status) {
+        continue;
+      }
+
+      const violated = entry.violated;
+      const ruleKey = entry.rule_key;
+      const turnId = entry.turn_id;
+
+      if ('boolean' !== typeof violated || 'string' !== typeof ruleKey || 'string' !== typeof turnId) {
+        continue;
+      }
+
+      byPair.set(`${ruleKey}\n${turnId}`, violated);
+    }
+
+    for (const row of readJsonl(labels)) {
+      const ruleKey = row.rule_key ?? row.rule ?? row.key;
+      const turnId = row.turn_id;
+      const actual = labelBool(row, PROSE_BOOL_KEYS);
+
+      if ('string' !== typeof ruleKey || 'string' !== typeof turnId || null === actual) {
+        continue;
+      }
+
+      total += 1;
+      const predicted = byPair.get(`${ruleKey}\n${turnId}`);
+
+      if (undefined === predicted) {
+        continue;
+      }
+
+      if (predicted === actual) {
+        agreed += 1;
+      }
+
+      if (predicted && !actual) {
+        falseBlocks += 1;
+      }
+
+      if (predicted) {
+        retries += 1;
+      }
+    }
+  }
+
+  return { total, agreed, false_blocks: falseBlocks, retries, agreement: ratio(agreed, total) };
+};
+
 /** Compute duplicate rate, capture precision/recall and rule adherence. */
 export const evaluate = (
   cwd: string,
   root: string,
-  labels: { capture?: string | null; duplicates?: string | null; rules?: string | null; dedup?: string | null } = {},
+  labels: {
+    capture?: string | null;
+    duplicates?: string | null;
+    rules?: string | null;
+    dedup?: string | null;
+    prose?: string | null;
+  } = {},
 ): Row => {
   const duplicateResult = evalDuplicates(cwd, root, labels.duplicates ?? null);
   const capture = evalCapture(cwd, root, labels.capture ?? null);
   const shadowCapture = evalCaptureShadow(cwd, root, labels.capture ?? null);
   const dedup = evalDedupShadow(cwd, root, labels.dedup ?? null);
+  const prose = evalProseShadow(cwd, root, labels.prose ?? null);
   const rules = evalRules(labels.rules ?? null);
 
   return {
@@ -774,6 +849,7 @@ export const evaluate = (
     shadow_capture_precision: shadowCapture.precision,
     shadow_capture_recall: shadowCapture.recall,
     dedup_judge_agreement: dedup.agreement,
+    prose_judge_agreement: prose.agreement,
     rule_adherence: rules.rate,
     duplicates: {
       source: duplicateResult.source,
@@ -797,6 +873,12 @@ export const evaluate = (
       agreed: dedup.agreed,
       false_supersedes: dedup.false_supersedes,
     },
+    prose_judge: {
+      total: prose.total,
+      agreed: prose.agreed,
+      false_blocks: prose.false_blocks,
+      retries: prose.retries,
+    },
     rules: { total: rules.total, adhered: rules.adhered, violated: rules.violated },
   };
 };
@@ -812,6 +894,7 @@ export const formatEval = (result: Row): string => {
   const capture = result.capture as Row;
   const captureShadow = result.capture_shadow as Row;
   const dedup = result.dedup_judge as Row;
+  const prose = result.prose_judge as Row;
   const rules = result.rules as Row;
   const lines = [
     `duplicate rate: ${rateText(result.duplicate_rate)} `
@@ -827,6 +910,10 @@ export const formatEval = (result: Row): string => {
     `dedup judge agreement: ${rateText(result.dedup_judge_agreement)} `
     + `(agreed ${String(dedup.agreed)}/${String(dedup.total)})`,
     `dedup judge false supersedes: ${String(dedup.false_supersedes)}`,
+    `prose judge agreement: ${rateText(result.prose_judge_agreement)} `
+    + `(agreed ${String(prose.agreed)}/${String(prose.total)})`,
+    `prose judge false blocks: ${String(prose.false_blocks)}`,
+    `prose judge retries: ${String(prose.retries)}`,
     `rule adherence: ${rateText(result.rule_adherence)} `
     + `(${String(rules.adhered)}/${String(rules.total)})`,
   ];

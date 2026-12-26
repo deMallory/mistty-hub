@@ -40,12 +40,20 @@ Label JSONL files for `eval` (blank lines and corrupt lines are skipped):
                     {"rule":"rule/repo/subject","adhered":true}
                     Aliases for adhered: followed, complied, ok, pass, label.
                     rule_adherence = adhered rows / labelled rows.
+  prose labels      one row per judged rule turn:
+                    {"rule_key":"rule/repo/subject","turn_id":"t1","violated":true,
+                     "how_to_apply":"..."}
+                    rule_key aliases: rule, key. Matches shadow_prose entries by
+                    rule key and turn id; false_blocks count violated=true where
+                    confirmed violated=false; retries count predicted violated=true.
 
 Eval JSON has duplicate_rate, capture_precision, capture_recall,
-shadow_capture_precision, shadow_capture_recall, dedup_judge_agreement and
-rule_adherence (null when a denominator is zero) plus the raw counts. Shadow
-capture scores the Stage 3A shadow log against the same capture labels; dedup
-judge agreement scores Stage 3B shadow_dedup entries against residue labels.
+shadow_capture_precision, shadow_capture_recall, dedup_judge_agreement,
+prose_judge_agreement and rule_adherence (null when a denominator is zero) plus
+the raw counts. Shadow capture scores the Stage 3A shadow log against the same
+capture labels; dedup judge agreement scores Stage 3B shadow_dedup entries
+against residue labels; prose judge agreement scores Stage 3C shadow_prose
+entries against prose labels.
 """
 
 from __future__ import annotations
@@ -78,6 +86,8 @@ DUPLICATE_VERDICTS = frozenset({RESIGHTING, CONTESTED, CLOSED})
 CAPTURE_BOOL_KEYS = ("keep", "capture", "worthy", "expected", "positive", "label")
 RESIDUE_EVENT = "shadow_dedup"
 RESIDUE_VERDICTS = ("same", "different", "contradicts", "unsure")
+PROSE_EVENT = "shadow_prose"
+PROSE_BOOL_KEYS = ("violated",)
 RULE_BOOL_KEYS = ("adhered", "followed", "complied", "ok", "pass", "label")
 TRUE_WORDS = frozenset({"true", "yes", "1", "keep", "positive", "good", "adhered", "followed", "pass"})
 FALSE_WORDS = frozenset({"false", "no", "0", "drop", "negative", "bad", "violated", "failed", "fail"})
@@ -535,6 +545,48 @@ def _eval_dedup_shadow(cwd: Path, root: Path | None, labels: Path | None) -> dic
     }
 
 
+def _eval_prose_shadow(cwd: Path, root: Path | None, labels: Path | None) -> dict[str, Any]:
+    total = agreed = false_blocks = retries = 0
+    if labels is not None:
+        by_pair: dict[str, bool] = {}
+        for entry in read_shadow(cwd, root):
+            if entry.get("event") != PROSE_EVENT or entry.get("status") != "ok":
+                continue
+            violated = entry.get("violated")
+            rule_key = entry.get("rule_key")
+            turn_id = entry.get("turn_id")
+            if (
+                not isinstance(violated, bool)
+                or not isinstance(rule_key, str)
+                or not isinstance(turn_id, str)
+            ):
+                continue
+            by_pair[f"{rule_key}\n{turn_id}"] = violated
+        for row in _read_jsonl(labels):
+            rule_key = row.get("rule_key", row.get("rule", row.get("key")))
+            turn_id = row.get("turn_id")
+            actual = _label_bool(row, PROSE_BOOL_KEYS)
+            if not isinstance(rule_key, str) or not isinstance(turn_id, str) or actual is None:
+                continue
+            total += 1
+            predicted = by_pair.get(f"{rule_key}\n{turn_id}")
+            if predicted is None:
+                continue
+            if predicted == actual:
+                agreed += 1
+            if predicted and not actual:
+                false_blocks += 1
+            if predicted:
+                retries += 1
+    return {
+        "total": total,
+        "agreed": agreed,
+        "false_blocks": false_blocks,
+        "retries": retries,
+        "agreement": _ratio(agreed, total),
+    }
+
+
 def _eval_duplicates(cwd: Path, root: Path | None, labels: Path | None) -> dict[str, Any]:
     total = 0
     duplicates = 0
@@ -578,12 +630,14 @@ def evaluate(
     duplicate_labels: Path | None = None,
     rule_labels: Path | None = None,
     dedup_labels: Path | None = None,
+    prose_labels: Path | None = None,
 ) -> dict[str, Any]:
     """Compute duplicate rate, capture precision/recall, judge agreement and rule adherence."""
     duplicates = _eval_duplicates(cwd, root, duplicate_labels)
     capture = _eval_capture(cwd, root, capture_labels)
     shadow_capture = _eval_capture_shadow(cwd, root, capture_labels)
     dedup = _eval_dedup_shadow(cwd, root, dedup_labels)
+    prose = _eval_prose_shadow(cwd, root, prose_labels)
     rules = _eval_rules(rule_labels)
     return {
         "duplicate_rate": duplicates["rate"],
@@ -592,6 +646,7 @@ def evaluate(
         "shadow_capture_precision": shadow_capture["precision"],
         "shadow_capture_recall": shadow_capture["recall"],
         "dedup_judge_agreement": dedup["agreement"],
+        "prose_judge_agreement": prose["agreement"],
         "rule_adherence": rules["rate"],
         "duplicates": {
             "source": duplicates["source"],
@@ -615,6 +670,12 @@ def evaluate(
             "agreed": dedup["agreed"],
             "false_supersedes": dedup["false_supersedes"],
         },
+        "prose_judge": {
+            "total": prose["total"],
+            "agreed": prose["agreed"],
+            "false_blocks": prose["false_blocks"],
+            "retries": prose["retries"],
+        },
         "rules": {"total": rules["total"], "adhered": rules["adhered"], "violated": rules["violated"]},
     }
 
@@ -630,6 +691,7 @@ def format_eval(result: dict[str, Any]) -> str:
     capture = result["capture"]
     capture_shadow = result["capture_shadow"]
     dedup = result["dedup_judge"]
+    prose = result["prose_judge"]
     rules = result["rules"]
     lines = [
         f"duplicate rate: {_rate_text(result['duplicate_rate'])} "
@@ -645,6 +707,10 @@ def format_eval(result: dict[str, Any]) -> str:
         f"dedup judge agreement: {_rate_text(result['dedup_judge_agreement'])} "
         f"(agreed {dedup['agreed']}/{dedup['total']})",
         f"dedup judge false supersedes: {dedup['false_supersedes']}",
+        f"prose judge agreement: {_rate_text(result['prose_judge_agreement'])} "
+        f"(agreed {prose['agreed']}/{prose['total']})",
+        f"prose judge false blocks: {prose['false_blocks']}",
+        f"prose judge retries: {prose['retries']}",
         f"rule adherence: {_rate_text(result['rule_adherence'])} "
         f"({rules['adhered']}/{rules['total']})",
     ]

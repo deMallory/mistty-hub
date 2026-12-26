@@ -116,6 +116,7 @@ test('config: capture_auto_write defaults on and reads false', () => withSide(si
     capture_auto_write: true,
     capture_classifier: 'off',
     dedup_judge: 'off',
+    prose_judge: 'off',
     mistral_base_url: 'https://api.eu.mistral.ai/v1',
     mistral_model: 'mistral-5-nano',
     mistral_models: {

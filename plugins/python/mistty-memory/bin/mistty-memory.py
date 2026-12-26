@@ -10,7 +10,7 @@
     python3 bin/mistty-memory.py accept <id> [--type rule]
     python3 bin/mistty-memory.py report [--json]
     python3 bin/mistty-memory.py eval [--capture-labels FILE] [--duplicate-labels FILE] \
-        [--rule-labels FILE] [--dedup-labels FILE] [--json]
+        [--rule-labels FILE] [--dedup-labels FILE] [--prose-labels FILE] [--json]
 
 The repo is the one holding the working directory, or --cwd. A forgotten
 record is closed with no successor, and the same key or statement is refused
@@ -90,6 +90,7 @@ def parser() -> argparse.ArgumentParser:
     evaluation.add_argument("--duplicate-labels", "--duplicates", "--duplicate", dest="duplicate_labels", type=Path)
     evaluation.add_argument("--rule-labels", "--rules", "--rule", dest="rule_labels", type=Path)
     evaluation.add_argument("--dedup-labels", "--dedup", "--residue-labels", dest="dedup_labels", type=Path)
+    evaluation.add_argument("--prose-labels", "--prose", dest="prose_labels", type=Path)
     evaluation.add_argument("--json", action="store_true")
     return root
 
@@ -249,6 +250,7 @@ def run_eval(args: argparse.Namespace) -> int:
             duplicate_labels=args.duplicate_labels,
             rule_labels=args.rule_labels,
             dedup_labels=args.dedup_labels,
+            prose_labels=args.prose_labels,
         )
     except ValueError as error:
         print(f"refused: {error}", file=sys.stderr)

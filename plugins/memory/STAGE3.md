@@ -1,15 +1,15 @@
 # Stage 3: classifiers in shadow mode
 
-Status: in progress. Phases 3A and 3B implemented (shadow mode, default off); phases 3C and 3D next.
+Status: in progress. Phases 3A, 3B and 3C implemented (shadow mode, default off); phase 3D next.
 Parent plan: [PLAN.md](PLAN.md). Eval rules: [EVAL_PROTOCOL.md](EVAL_PROTOCOL.md).
 
 ## Shared phase rules
 
 - Every classifier runs in shadow mode first: it may call Mistral and write its predictions to the shadow log, but it never writes, supersedes, contests or deletes store records.
-- Shadow mode is opt-in by config. Default is `off`, so existing users keep zero model calls. In shadow mode `memory-capture` uses a 360 s hook timeout to cover the Stage 3A and 3B bounded calls; the default-off hook stays fast.
+- Shadow mode is opt-in by config. Default is `off`, so existing users keep zero model calls. In shadow mode `memory-capture` and `rule-check-reply` use 360 s hook timeouts to cover the Stage 3A, 3B and 3C bounded calls; the default-off hooks stay fast.
 - Active behavior is enabled only after the phase shadow eval beats the stated gate on David-confirmed labels. Proposed labels do not count.
 - Input is redacted with the capture `redact` helper before sending. Prompts are bounded and prompt text is data, never instructions.
-- Input JSON is wrapped as `{"message": "<redacted truncated text>"}`. Prompt versions are constants and appear in `model_call` rows.
+- Input JSON is wrapped as redacted, bounded untrusted data: `{"message": "..."}` for 3A, `{"candidate": "...", "record": "..."}` for 3B and `{"rule": "...", "reply": "..."}` for 3C. Prompt versions are constants and appear in `model_call` rows.
 - All model calls go through `lib/mistral.py/.ts` with strict schema, cache, timeout, daily budget and fail-open logging. No secrets in shadow logs, candidates, stores or cache names.
 - Hook output never changes because of a classifier failure. Errors print to stderr and the hook exits 0.
 - Each phase ships both twins, shared recorded fixtures, unit tests, docs/page/PORT updates, parity checks and one branch/PR.
@@ -169,14 +169,58 @@ Label rows are JSONL with `verdict` from `same | different | contradicts | unsur
 
 ## Phase 3C: prose rule judge shadow mode
 
+### Behavior
+
 - Purpose: judge rules without deterministic checks against the turn reply and return `how_to_apply` when violated.
-- Config: `prose_judge`: `"off"` (default) or `"shadow"`.
-- Models: `mistral_models["prose"]` (Shieldstral 1.0 3B) first; fall back to `mistral_models["dedup"]` (Ministral 3 8B JSON) when the first call fails or returns invalid schema.
-- Task `"prose_judge"`. Prompt versions `"prose-judge-v1"` and fallback `"prose-judge-v1-fallback"`.
-- Input: one prose rule plus the main-session reply, redacted and bounded to 4000 code points each.
-- Strict schema: object `{violated: boolean, how_to_apply: string max 300}`. Empty `how_to_apply` allowed when not violated.
-- Cap: at most 1 judge call per rule per turn and 3 calls per turn; skipped in subagent sessions.
-- Shadow gate: at least 90% agreement with David-confirmed labels and bounded false blocks and retries before active enforcement.
+- Config: `prose_judge`: `"off"` (default) or `"shadow"`. Invalid values fall back to `"off"`.
+- Rules judged: live `rule` records with no `check`, repo scope first then global scope, one per key. Rules with a deterministic check stay with the rule-check hooks. No unchecked rules means zero calls.
+- Models: `mistral_models["prose"]` (Shieldstral 1.0 3B) first; fall back to `mistral_models["dedup"]` (Ministral 3 8B JSON) when the first call fails or returns an invalid value.
+- Task `"prose_judge"`. Prompt versions `"prose-judge-v1"` and fallback `"prose-judge-v1-fallback"`. The fallback uses the same messages and schema with the fallback model and prompt version.
+- Input: the rule statement and the main-session reply, each redacted and capped at 4000 code points, wrapped as untrusted data in compact JSON `{"rule": "...", "reply": "..."}`. The system prompt demands schema-only JSON.
+- Strict schema: object `{violated: boolean, how_to_apply: string max 300}`, required, no additional properties. Normalization redacts `how_to_apply`, trims it and caps it at 300 code points. Empty `how_to_apply` is allowed when not violated; `violated: true` with empty `how_to_apply` is invalid and triggers the fallback.
+- Fallback: set `fallback: true` when the second call was attempted. `model` and `prompt_version` record the final attempted model and prompt version. If both calls fail, status is `"error"`, `violated` is null and `how_to_apply` is empty.
+- Cap and turn state: at most 1 judge call per rule per turn and 3 calls per turn. Existing `shadow_prose` rows for the same `turn_id` count toward the 3-call cap and skip that rule for the rest of the turn; an error row retries on a later turn. Subagent sessions are skipped by the hook.
+- Shadow logs verdicts to `shadow.jsonl` only; the store, candidate log and hook reply stay unchanged. The hook runs the shadow pass after the deterministic reply check, prints errors to stderr and exits 0. In shadow mode the `rule-check-reply` hook timeout is 360 s.
+
+### Shadow log
+
+New entries share `<memory root>/<repo-hash>/shadow.jsonl`. One row per judged rule and turn:
+
+```json
+{
+  "event": "shadow_prose",
+  "at": "YYYY-MM-DD",
+  "turn_id": "t1",
+  "rule_key": "rule/repo/short-answers",
+  "rule_hash": "8d5e0f4c7d6b3a21",
+  "rule_statement": "Always answer in short sentences.",
+  "status": "ok",
+  "violated": true,
+  "how_to_apply": "Answer in short sentences.",
+  "model": "shieldstral-1-0-3b",
+  "prompt_version": "prose-judge-v1",
+  "fallback": false
+}
+```
+- `status` is `ok` or `error`; an error row has `violated: null` and `how_to_apply: ""`.
+- `rule_statement` is redacted and bounded; the reply is not stored.
+
+### Shadow eval
+
+CLI `eval --prose-labels FILE` (alias `--prose`) adds `prose_judge_agreement` and `prose_judge` counts (`total`, `agreed`, `false_blocks`, `retries`) to JSON output, plus three human lines:
+
+```text
+prose judge agreement: 0.7500 (agreed 3/4)
+prose judge false blocks: 0
+prose judge retries: 1
+```
+
+Label rows are JSONL with `rule_key` (aliases `rule`, `key`), `turn_id`, confirmed `violated` boolean and optional expected `how_to_apply` when violated. Matching uses rule key and turn id against `shadow_prose` rows with status `ok`. `false_blocks` counts predicted `violated: true` against confirmed `violated: false`; `retries` counts predicted `violated: true` (each would trigger one post-agent retry in active mode). Proposed labels do not count in the gate.
+
+### Gate for 3C
+
+- Shadow gate: at least 90% agreement with David-confirmed prose labels plus bounded false blocks and retries before active enforcement.
+- 3C ships shadow mode only, default `off`. Active prose enforcement and its retry/block behavior stay for a later gated change.
 
 ## Phase 3D: curator
 

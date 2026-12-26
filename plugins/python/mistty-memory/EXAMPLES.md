@@ -56,7 +56,7 @@ Stage 3A adds `capture_classifier` to `config.json`. It defaults to `"off"`. Set
 {"capture_classifier": "shadow"}
 ```
 
-Shadow mode never changes the store. Each main-session turn appends one entry to `$VIBE_HOME/mistty-hub/memory/<repo-hash>/shadow.jsonl` with status `ok`, `gate_false` or `error`, the model names and up to five redacted typed candidates. The prompt is redacted and capped at 4000 code points before sending; a gate failure skips extraction; an extraction failure logs `status: "error"` and leaves the deterministic result alone. Each model call logs a secret-free `model_call` row, and `MISTRAL_API_KEY` or `mistral_api_key` in `config.json` is required unless the answer is cached. The memory capture hook timeout is 360 seconds in shadow mode to cover the Stage 3A capture calls and up to five Stage 3B dedup judge calls.
+Shadow mode never changes the store. Each main-session turn appends one entry to `$VIBE_HOME/mistty-hub/memory/<repo-hash>/shadow.jsonl` with status `ok`, `gate_false` or `error`, the model names and up to five redacted typed candidates. The prompt is redacted and capped at 4000 code points before sending; a gate failure skips extraction; an extraction failure logs `status: "error"` and leaves the deterministic result alone. Each model call logs a secret-free `model_call` row, and `MISTRAL_API_KEY` or `mistral_api_key` in `config.json` is required unless the answer is cached. In shadow mode `memory-capture` and `rule-check-reply` use 360 second hook timeouts to cover the Stage 3A capture calls, up to five Stage 3B dedup judge calls and up to three Stage 3C prose rule judgements.
 
 `eval --capture-labels FILE` scores deterministic capture and shadow capture against the same labels. The JSON output adds `shadow_capture_precision`, `shadow_capture_recall` and `capture_shadow` counts; the human output adds two shadow lines:
 
@@ -94,6 +94,37 @@ dedup judge false supersedes: 0
 ```
 
 The shadow gate and active rule are in `plugins/memory/STAGE3.md`.
+
+## Prose rule judge shadow mode (Stage 3C)
+
+Stage 3C adds `prose_judge` to `config.json`. It defaults to `"off"`. Set it to `"shadow"` to judge unchecked prose rules against the final reply of a main session:
+
+```json
+{"prose_judge": "shadow"}
+```
+
+The reply hook runs deterministic checks first, then judges live `rule` records that have no `check`, repo rules first and then global rules. Up to three rules are judged per turn, one call per rule; existing `shadow_prose` rows for the same turn skip that rule and count toward the cap, so errors retry on a later turn. Subagent sessions are skipped.
+
+The prompt wraps the rule statement and reply as redacted, 4000-code-point-bounded untrusted JSON `{"rule": "...", "reply": "..."}`. The first call uses `mistral_models.prose` (default Shieldstral 1.0 3B) and prompt `prose-judge-v1`. If that call fails or returns an invalid value, the judge falls back to `mistral_models.dedup` (default Ministral 3 8B) with prompt `prose-judge-v1-fallback`. The strict schema is `{"violated": true|false, "how_to_apply": "..."}` with `how_to_apply` capped at 300 characters; empty `how_to_apply` is allowed only when not violated.
+
+Shadow mode never changes the store or the hook reply. Each row in `shadow.jsonl` has event `shadow_prose`, `turn_id`, `rule_key`, `rule_hash`, redacted `rule_statement`, `status`, `violated`, `how_to_apply`, `model`, `prompt_version` and `fallback`. An error row has `violated: null` and `how_to_apply: ""`.
+
+`eval --prose-labels FILE` scores shadow verdicts against confirmed prose labels:
+
+```text
+{"rule_key": "rule/repo/short-answers", "turn_id": "t1", "violated": true, "how_to_apply": "Answer in short sentences."}
+{"rule": "rule/repo/no-emdash", "turn_id": "t1", "violated": false}
+```
+
+The JSON output adds `prose_judge_agreement` and `prose_judge` counts (`total`, `agreed`, `false_blocks`, `retries`); the human output adds:
+
+```text
+prose judge agreement: 0.7500 (agreed 3/4)
+prose judge false blocks: 0
+prose judge retries: 1
+```
+
+The shadow gate is in `plugins/memory/STAGE3.md`.
 
 ## Why it works this way
 

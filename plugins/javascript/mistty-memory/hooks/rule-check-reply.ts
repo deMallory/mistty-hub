@@ -4,14 +4,18 @@
  * Runs on post_agent. In a subagent (parent_session_id set) it allows at once,
  * per AGENTS.md: a retry there replaces the report the parent receives. In a
  * main session a breaking reply gets the post_agent retry, with a reason naming
- * the rule's subject and statement.
+ * the rule's subject and statement. When prose_judge is "shadow", unchecked
+ * prose rules are judged against the reply after the deterministic check and
+ * logged to shadow.jsonl only.
  *
  * A broken check must never block a turn: every error exits 0 with no output.
  */
 
 import { parentSessionId, projectDir, readEvent, writeReply } from '../_shared/vibe-hook.ts';
+import { proseJudge } from '../lib/config.ts';
 import { recordRuleDenial } from '../lib/measures.ts';
 import { memoryRoot } from '../lib/memory-store.ts';
+import { proseShadow } from '../lib/prose-judge.ts';
 import { runWithTimeout } from '../lib/regex-guard.ts';
 import { reasonFor } from '../lib/rule-check.ts';
 import type { MemoryRecord } from '../types/record.ts';
@@ -34,29 +38,41 @@ const main = async (): Promise<void> => {
     return;
   }
 
+  const root = memoryRoot(process.env.VIBE_HOME);
   const result = await runWithTimeout<MemoryRecord[]>(WORKER, {
     mode: 'reply',
     cwd,
-    root: memoryRoot(process.env.VIBE_HOME),
+    root,
     reply,
   }, REGEX_TIMEOUT_MS);
+  let broken: MemoryRecord[] = [];
 
   if (result.timedOut) {
     process.stderr.write(`timeout: regex check exceeded ${REGEX_TIMEOUT_MS / 1000}s\n`);
-
-    return;
+  } else {
+    broken = result.value ?? [];
   }
-
-  const broken = result.value ?? [];
 
   if (0 < broken.length) {
     try {
-      recordRuleDenial(cwd, event.session_id, broken.map(r => String(r.key ?? r.subject ?? '?')), memoryRoot(process.env.VIBE_HOME));
+      recordRuleDenial(cwd, event.session_id, broken.map(r => String(r.key ?? r.subject ?? '?')), root);
     } catch (error) {
       // A measure must never fail a turn.
       process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
     }
     writeReply({ decision: 'deny', reason: reasonFor(broken) });
+  }
+
+  try {
+    if ('shadow' === proseJudge(root)) {
+      const rawTurn = 'string' === typeof event.turn_id ? event.turn_id : event.session_id;
+      const turnId = 'string' === typeof rawTurn && '' !== rawTurn ? rawTurn : 'turn';
+
+      await proseShadow(cwd, root, event.session_id, reply, turnId);
+    }
+  } catch (error) {
+    // A shadow judge must never fail or change a turn's reply.
+    process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
   }
 };
 

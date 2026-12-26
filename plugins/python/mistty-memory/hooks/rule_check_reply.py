@@ -3,7 +3,9 @@
 Runs on post_agent. In a subagent (parent_session_id set) it allows at once,
 per AGENTS.md: a retry there replaces the report the parent receives. In a
 main session a breaking reply gets the post_agent retry, with a reason naming
-the rule's subject and statement.
+the rule's subject and statement. When prose_judge is "shadow", unchecked prose
+rules are judged against the reply after the deterministic check and logged to
+shadow.jsonl only.
 
 A broken check must never block a turn: every error exits 0 with no output.
 """
@@ -22,7 +24,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
+from config import prose_judge  # noqa: E402
 from measures import record_rule_denial  # noqa: E402
+from prose_judge import prose_shadow  # noqa: E402
 from rule_check import breaking_reply, reason_for  # noqa: E402
 from vibe_hook import parent_session_id, project_dir, read_event, respond  # noqa: E402
 
@@ -60,18 +64,25 @@ def main() -> None:
     cwd = project_dir(event)
     if not isinstance(reply, str) or cwd is None:
         return
+    broken = []
     try:
         with regex_timeout():
             broken = breaking_reply(cwd, reply)
     except TimeoutError:
         print(f"timeout: regex check exceeded {REGEX_TIMEOUT_SECONDS:g}s", file=sys.stderr)
-        return
     if broken:
         try:
             record_rule_denial(cwd, event.get("session_id"), [str(r.get("key") or r.get("subject") or "?") for r in broken])
         except Exception:  # noqa: BLE001 - a measure must never fail a turn
             traceback.print_exc(file=sys.stderr)
         respond({"decision": "deny", "reason": reason_for(broken)})
+    try:
+        if prose_judge() == "shadow":
+            turn = event.get("turn_id") if isinstance(event.get("turn_id"), str) else event.get("session_id")
+            turn_id = turn if isinstance(turn, str) and turn else "turn"
+            prose_shadow(cwd, event.get("session_id"), reply, turn_id)
+    except Exception:  # noqa: BLE001 - a shadow judge must never fail a turn
+        traceback.print_exc(file=sys.stderr)
 
 
 if __name__ == "__main__":

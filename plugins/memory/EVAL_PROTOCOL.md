@@ -10,7 +10,7 @@ Label files are JSONL, one object per line. Blank and corrupt lines are skipped.
 - Duplicate labels: `{"id": "...", "duplicate": true|false}`.
 - Rule labels: `{"rule": "rule/repo/subject", "adhered": true|false}`. `adhered` aliases: `followed`, `complied`, `ok`, `pass`, `label`.
 - Residue labels (3B): `{"pair_id": "hex16", "verdict": "same|different|contradicts|unsure"}` or `{"left": "...", "right": "...", "verdict": "..."}`. Matching uses `pair_id` first, else order-independent normalized redacted statements. A predicted `contradicts` against a confirmed non-`contradicts` verdict counts as a false supersede.
-- Prose labels (3C): rule key, turn id, and confirmed `violated` boolean plus expected `how_to_apply` when violated.
+- Prose labels (3C): `{"rule_key": "rule/repo/subject", "turn_id": "t1", "violated": true|false, "how_to_apply": "..."}`. `rule_key` aliases: `rule`, `key`. Matching uses rule key and turn id against `shadow_prose` rows with status `ok`. `how_to_apply` is optional when not violated and records the expected fix when violated.
 - Label provenance: Claude may propose labels. David validates them. Proposed and final labels are kept separately; only final labels count in a gate.
 
 ## Predicted positives and metrics
@@ -21,15 +21,15 @@ Label files are JSONL, one object per line. Blank and corrupt lines are skipped.
 - Duplicate rate = duplicate rows / labelled rows. Without duplicate labels, use the share of capture candidates whose verdict is resighting, contested or closed.
 - Rule adherence = adhered rows / labelled rows.
 - Residue judge agreement = matching shadow verdicts (event `shadow_dedup`, status `ok`) / confirmed residue labels. False supersedes are counted separately for 3B.
-- Prose judge agreement = matching confirmed verdicts / confirmed prose labels. False blocks and retries are counted separately for 3C.
-- `eval` output adds `shadow_capture_precision`, `shadow_capture_recall` and `dedup_judge_agreement`; counts live under `capture_shadow` and `dedup_judge` (`total`, `agreed`, `false_supersedes`).
+- Prose judge agreement = matching confirmed `violated` verdicts / confirmed prose labels. `false_blocks` count predicted `violated: true` where confirmed `violated: false`; `retries` count predicted `violated: true` (each would trigger one post-agent retry in active mode). Both are counted separately for 3C.
+- `eval` output adds `shadow_capture_precision`, `shadow_capture_recall`, `dedup_judge_agreement` and `prose_judge_agreement`; counts live under `capture_shadow`, `dedup_judge` (`total`, `agreed`, `false_supersedes`) and `prose_judge` (`total`, `agreed`, `false_blocks`, `retries`).
 
 ## Gate rules
 
 - Stage 1 baseline: capture recall 28.6%, precision 85.7%, duplicate rate 13.3%, French 0/6, synthetic rule adherence 50%.
 - Stage 3A gate: shadow recall > 28.6% and precision >= 85% on David-confirmed labels, including French. Active capture writes need a separate gate row.
 - Stage 3B gate: >= 90% agreement and zero false supersedes on David-confirmed residue pairs.
-- Stage 3C gate: >= 90% agreement and bounded false blocks and retries on David-confirmed prose turns.
+- Stage 3C gate: >= 90% prose judge agreement and bounded false blocks and retries on David-confirmed prose turns.
 - Stage 3D gate: dry-run review confirms zero deletes, no unintended expire/merge and bounded contested residue before active mode.
 - No unvalidated labels count. Every gate row records date, git SHA, label file counts, model names, prompt versions, cost and metrics.
 
