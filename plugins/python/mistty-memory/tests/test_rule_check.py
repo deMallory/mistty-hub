@@ -22,7 +22,7 @@ REPLY_RULE = {
     "kind": "reply_regex",
     "value": r"full (test )?suite",
 }
-TOOL_RULE = {"kind": "tool_pattern", "value": r"rm\s+-rf"}
+TOOL_RULE = {"kind": "tool_pattern", "value": r"rm +-rf"}
 PATH_RULE = {"kind": "path_glob", "value": "*/secrets/*"}
 
 

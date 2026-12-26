@@ -30,7 +30,7 @@ const CALL_HOOK = join(PLUGIN, 'hooks', 'rule-check-call.ts');
 const REPLY_HOOK = join(PLUGIN, 'hooks', 'rule-check-reply.ts');
 
 const REPLY_RULE = { kind: 'reply_regex', value: 'full (test )?suite' };
-const TOOL_RULE = { kind: 'tool_pattern', value: 'rm\\s+-rf' };
+const TOOL_RULE = { kind: 'tool_pattern', value: 'rm +-rf' };
 const PATH_RULE = { kind: 'path_glob', value: '*/secrets/*' };
 
 const rule = (subject: string, statement: string, check: unknown): MemoryRecord =>

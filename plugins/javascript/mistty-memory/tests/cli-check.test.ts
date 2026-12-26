@@ -98,7 +98,7 @@ const preTool = (side: Side, toolName: string, toolInput: unknown): Run => {
 test('add: each check flag stores the right check', () => withSide(side => {
   const flags: [string, string, string][] = [
     [ '--check-reply', 'reply_regex', 'full suite' ],
-    [ '--check-tool', 'tool_pattern', 'rm\\s+-rf' ],
+    [ '--check-tool', 'tool_pattern', 'rm +-rf' ],
     [ '--check-path', 'path_glob', '*/secrets/*' ],
   ];
 

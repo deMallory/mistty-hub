@@ -73,7 +73,7 @@ class AddCheck(Isolated):
     def test_each_flag_stores_the_right_check(self) -> None:
         for index, (flag, kind, value) in enumerate((
             ("--check-reply", "reply_regex", r"full suite"),
-            ("--check-tool", "tool_pattern", r"rm\s+-rf"),
+            ("--check-tool", "tool_pattern", r"rm +-rf"),
             ("--check-path", "path_glob", "*/secrets/*"),
         )):
             run = self.cli("add", "--type", "rule", "--subject", f"rule-{index}", "--statement", f"Statement {index}.", flag, value)

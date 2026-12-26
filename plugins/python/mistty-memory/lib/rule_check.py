@@ -43,12 +43,20 @@ PORTABILITY = (
     (re.compile(r"\(\?<[A-Za-z_]"), "(?<name>", None),
     (re.compile(r"\\k<"), r"\k<", None),
     (re.compile(r"\\u\{"), r"\u{", None),
+    # Python's \N{name} is not a JS escape; JS reads \N as a literal N.
+    (re.compile(r"\\N(?:\{[^}]*\})?"), None, None),
+    # Python conditionals (?(id)yes|no) are not JS groups.
+    (re.compile(r"\(\?\("), "(?(...", None),
+    # Python re has no Unicode property escapes; JS reads \p as a literal p.
+    (re.compile(r"\\[pP](?:\{[^}]*\})?"), None, None),
     (re.compile(r"\(\?>"), "(?>", None),
     (re.compile(r"\(\?#"), "(?#", None),
-    # An inline flag group such as (?i) or (?i:.
-    (re.compile(r"\(\?[A-Za-z]+-?[A-Za-z]*[):]"), None, None),
+    # An inline flag group such as (?i), (?i:) or (?-i:).
+    (re.compile(r"\(\?[A-Za-z-]+[):]"), None, None),
     # A possessive quantifier: ++ *+ ?+ }+
     (re.compile(r"\+\+|\*\+|\?\+|\}\+"), None, None),
+    # \d \s \w \b (and upper-case forms) are Unicode in Python re, ASCII in JS.
+    (re.compile(r"\\[dDsSwWbB]"), None, None),
 )
 
 

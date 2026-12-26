@@ -22,7 +22,7 @@ import { BM25_B, BM25_K1, RECALL_CAP, RECALL_CHAR_BUDGET, RECALL_HEADER, STOPWOR
 import { CLOSED, CONTESTED, CURRENT, NEW, RESIGHTING, SCOPES, SUBJECT, SUPERSEDED, TYPES } from '../constants/record.ts';
 import { GLOBAL_DIR, RECORDS_FILE } from '../constants/store.ts';
 import type { MemoryRecord } from '../types/record.ts';
-import { jaccard, normalize, words } from '../utils/text.ts';
+import { jaccard, normalize, textLength, whitespaceFold, words } from '../utils/text.ts';
 import { CheckError, parseCheck, type RuleCheck } from './rule-check.ts';
 
 const HASH_CHARS = 16;
@@ -75,14 +75,10 @@ const sha16 = (text: string): string => createHash('sha256').update(text, 'utf8'
 export const fingerprint = (statement: string): string => sha16(normalize(statement));
 
 /** The record's identity: the key plus the whitespace-folded statement. */
-export const contentHash = (key: string, statement: string): string => {
-  const normalized = statement.toLowerCase().split(/\s+/).filter(part => '' !== part).join(' ');
+export const contentHash = (key: string, statement: string): string => sha16(`${key}\n${whitespaceFold(statement)}`);
 
-  return sha16(`${key}\n${normalized}`);
-};
-
-/** True when the word is a number word or holds a digit. */
-const isNumber = (word: string): boolean => NUMBER_WORDS.has(word) || /\p{N}/u.test(word);
+/** True when the word is a number word or holds a Unicode decimal digit. */
+const isNumber = (word: string): boolean => NUMBER_WORDS.has(word) || /\p{Nd}/u.test(word);
 
 /** A negation one side lacks, or a number on each side the other lacks. */
 export const flips = (left: string, right: string): boolean => {
@@ -177,17 +173,34 @@ export const makeRecord = (options: {
 /** Python's repr of a string, for the refusal texts the twins share. */
 const pyRepr = (value: string): string => `'${value.replace(/\\/g, '\\\\').replace(/'/g, '\\\'')}'`;
 
-/** The VIBE_HOME, read once at an entry point. */
-export const vibeHome = (home: string | undefined): string => {
-  const base = home && '' !== home ? home : path.join(os.homedir(), '.vibe');
+/** The home directory of one ~user name, as os.path.expanduser looks it up. */
+const userHome = (username: string): string | undefined => {
+  try {
+    for (const line of fs.readFileSync('/etc/passwd', 'utf8').split('\n')) {
+      const fields = line.split(':');
 
-  return base.startsWith('~/') ? path.join(os.homedir(), base.slice(2)) : base;
+      if (fields[0] === username && 5 < fields.length && '' !== fields[5]) {
+        return fields[5];
+      }
+    }
+  } catch {
+    // No passwd file: fall back to the current account below.
+  }
+
+  try {
+    const info = os.userInfo();
+
+    if (info.username === username) {
+      return info.homedir;
+    }
+  } catch {
+    // No current account: the login is unknown.
+  }
+
+  return undefined;
 };
 
-/** The memory root under a VIBE_HOME. */
-export const memoryRoot = (home: string | undefined): string => path.join(vibeHome(home), 'mistty-hub', 'memory');
-
-/** Expand a leading ~ the way Path.expanduser does. */
+/** Expand a leading ~ the way Path.expanduser does, including ~user. */
 const expandUser = (p: string): string => {
   if ('~' === p) {
     return os.homedir();
@@ -197,8 +210,31 @@ const expandUser = (p: string): string => {
     return path.join(os.homedir(), p.slice(2));
   }
 
+  if (p.startsWith('~')) {
+    const slash = p.indexOf('/');
+    const username = -1 === slash ? p.slice(1) : p.slice(1, slash);
+    const rest = -1 === slash ? '' : p.slice(slash + 1);
+    const home = userHome(username);
+
+    if (undefined === home) {
+      throw new Error('Could not determine home directory.');
+    }
+
+    return '' === rest ? home : path.join(home, rest);
+  }
+
   return p;
 };
+
+/** The VIBE_HOME, read once at an entry point. */
+export const vibeHome = (home: string | undefined): string => {
+  const base = home && '' !== home ? home : path.join(os.homedir(), '.vibe');
+
+  return expandUser(base);
+};
+
+/** The memory root under a VIBE_HOME. */
+export const memoryRoot = (home: string | undefined): string => path.join(vibeHome(home), 'mistty-hub', 'memory');
 
 /** The nearest directory holding .git, else the resolved cwd itself. */
 export const repoRoot = (cwd: string): string => {
@@ -481,11 +517,17 @@ export const terms = (text: string): string[] => {
   const out: string[] = [];
 
   for (let word of normalize(text).split(' ')) {
-    if ('' === word || STOPWORDS.has(word) || 2 > word.length) {
+    if ('' === word || STOPWORDS.has(word)) {
       continue;
     }
 
-    if (PLURAL_MIN < word.length && word.endsWith('s') && !word.endsWith('ss')) {
+    const length = textLength(word);
+
+    if (2 > length) {
+      continue;
+    }
+
+    if (PLURAL_MIN < length && word.endsWith('s') && !word.endsWith('ss')) {
       word = word.slice(0, -1);
     }
 
@@ -591,7 +633,7 @@ export const entry = (record: MemoryRecord): string => {
 /** The context block for `prompt` and the hashes it holds, inside the caps. */
 export const recallText = (prompt: string, records: MemoryRecord[], skip: Set<string>): [string | null, string[]] => {
   const kept: MemoryRecord[] = [];
-  let chars = RECALL_HEADER.length;
+  let chars = textLength(RECALL_HEADER);
 
   for (const [ , record ] of rank(prompt, records)) {
     if (skip.has(record.content_hash)) {
@@ -603,13 +645,14 @@ export const recallText = (prompt: string, records: MemoryRecord[], skip: Set<st
     }
 
     const text = entry(record);
+    const length = textLength(text);
 
-    if (chars + text.length + 1 > RECALL_CHAR_BUDGET) {
+    if (chars + length + 1 > RECALL_CHAR_BUDGET) {
       continue;
     }
 
     kept.push(record);
-    chars += text.length + 1;
+    chars += length + 1;
   }
 
   if (0 === kept.length) {

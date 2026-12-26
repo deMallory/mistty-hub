@@ -68,12 +68,20 @@ const PORTABILITY: [RegExp, string, string?][] = [
   [ /\(\?<[A-Za-z_]/, '(?<name>' ],
   [ /\\k</, '\\k<' ],
   [ /\\u\{/, '\\u{' ],
+  // Python's \N{name} is not a JS escape; JS reads \N as a literal N.
+  [ /\\N(?:\{[^}]*\})?/, '' ],
+  // Python conditionals (?(id)yes|no) are not JS groups.
+  [ /\(\?\(/, '(?(...' ],
+  // Python re has no Unicode property escapes; JS reads \p as a literal p.
+  [ /\\[pP](?:\{[^}]*\})?/, '' ],
   [ /\(\?>/, '(?>' ],
   [ /\(\?#/, '(?#' ],
-  // An inline flag group such as (?i) or (?i:.
-  [ /\(\?[A-Za-z]+-?[A-Za-z]*[):]/, '' ],
+  // An inline flag group such as (?i), (?i:) or (?-i:).
+  [ /\(\?[A-Za-z-]+[):]/, '' ],
   // A possessive quantifier: ++ *+ ?+ }+
   [ /\+\+|\*\+|\?\+|\}\+/, '' ],
+  // \d \s \w \b (and upper-case forms) are Unicode in Python re, ASCII in JS.
+  [ /\\[dDsSwWbB]/, '' ],
 ];
 
 /** The one-line refusal for the first construct the value contains, or null when it is portable. */

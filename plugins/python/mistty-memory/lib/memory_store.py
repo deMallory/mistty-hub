@@ -139,7 +139,7 @@ def flips(left: str, right: str) -> bool:
 
 
 def _is_number(word: str) -> bool:
-    return word in _NUMBER_WORDS or any(c.isdigit() for c in word)
+    return word in _NUMBER_WORDS or any(c.isdecimal() for c in word)
 
 
 def make_record(
