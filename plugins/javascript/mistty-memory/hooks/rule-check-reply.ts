@@ -10,6 +10,7 @@
  */
 
 import { parentSessionId, projectDir, readEvent, writeReply } from '../_shared/vibe-hook.ts';
+import { recordRuleDenial } from '../lib/measures.ts';
 import { memoryRoot } from '../lib/memory-store.ts';
 import { runWithTimeout } from '../lib/regex-guard.ts';
 import { reasonFor } from '../lib/rule-check.ts';
@@ -49,6 +50,12 @@ const main = async (): Promise<void> => {
   const broken = result.value ?? [];
 
   if (0 < broken.length) {
+    try {
+      recordRuleDenial(cwd, event.session_id, broken.map(r => String(r.key ?? r.subject ?? '?')), memoryRoot(process.env.VIBE_HOME));
+    } catch (error) {
+      // A measure must never fail a turn.
+      process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
+    }
     writeReply({ decision: 'deny', reason: reasonFor(broken) });
   }
 };

@@ -20,6 +20,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
+from measures import record_recall  # noqa: E402
 from memory_store import Store  # noqa: E402
 from session_recall import load_sent, save_sent, sent_path, session_start_text  # noqa: E402
 from vibe_hook import parent_session_id, project_dir, read_event, respond  # noqa: E402
@@ -41,6 +42,10 @@ def main() -> None:
         return
     if path:
         save_sent(path, sent | set(hashes))
+    try:
+        record_recall(cwd, event.get("session_id"), len(hashes))
+    except Exception:  # noqa: BLE001 - a measure must never fail a session
+        traceback.print_exc(file=sys.stderr)
     respond({"hook_specific_output": {"additional_context": text}})
 
 

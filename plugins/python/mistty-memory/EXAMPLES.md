@@ -26,6 +26,18 @@ $ mistty-memory.py --cwd <project> forget rule/repo/indent-with-tabs
 forgotten: rule/repo/indent-with-tabs ac3a7e680bbf8b42
 ```
 
+## Measurement after a session
+
+With the Stage 1 soak defaults, capture auto-writes and the hooks log decisions under `$VIBE_HOME/mistty-hub/memory/measures.jsonl`. A recall and a rule denial look like this:
+
+```text
+$ mistty-memory.py --cwd <project> report
+recalls: events 2, records 3
+rule denials: events 1, count 1
+```
+
+`report --json` gives the same numbers for scripts. With labelled JSONL files, `eval` computes capture precision and recall, duplicate rate and rule adherence; label formats are documented at the top of `lib/measures.py`. The capture hook defaults to `capture_auto_write: true`; set `{"capture_auto_write": false}` in `$VIBE_HOME/mistty-hub/memory/config.json` to go back to candidates waiting for `accept`.
+
 ## Why it works this way
 
-Records live per repo in an append-only JSONL log, and before each main-session turn the recall hook ranks them against your message with BM25 and hands the best few to the model, once per session. Capture goes through the memory skill, which runs the same CLI, so you can audit, list and forget every record yourself. A near-duplicate bumps a count instead of adding a record, and a forgotten record never comes back.
+Records live per repo in an append-only JSONL log, and before each main-session turn the recall hook ranks them against your message with BM25 and hands the best few to the model, once per session. Capture scores prompts in the pre_agent hook and, during the soak, admits new candidates automatically while logging every decision to measures; the memory skill still uses the same CLI, so you can audit, list and forget every record yourself. A near-duplicate bumps a count instead of adding a record, and a forgotten record never comes back.

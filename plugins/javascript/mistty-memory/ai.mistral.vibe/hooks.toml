@@ -10,8 +10,10 @@ timeout = 10
 command = "node \"${PLUGIN_ROOT}/hooks/memory-session-start.ts\""
 
 # Recall: the records that match the message go to the model as context.
-# Capture: the pre_agent hook scores the prompt and logs candidate records
-# to candidates.jsonl; the user confirms them through the CLI's accept.
+# Capture: the pre_agent hook scores the prompt and, with capture_auto_write
+# on (the default), admits each candidate through Store.admit while logging
+# it to candidates.jsonl; set capture_auto_write false in config.json to wait
+# for the CLI's accept.
 
 [[hooks]]
 name = "memory-recall"

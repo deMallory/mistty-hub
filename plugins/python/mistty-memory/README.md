@@ -1,8 +1,8 @@
 # mistty-memory
 
-Keeps the user's rules and facts per repo, under `~/.vibe/mistty-hub/memory/`. Before each main-session turn, the records that match the message go to the model as context, ranked by BM25 on their words. A record is sent once per session.
+Keeps the user's rules and facts per repo, under `~/.vibe/mistty-hub/memory/`. At session start the current repo's and global rules go to the model once, most seen first; before each main-session turn, matching records go as context, ranked by BM25 and sent once per session. Capture auto-writes scored candidates during the soak and logs every decision to `measures.jsonl`; set `capture_auto_write: false` in `config.json` to keep candidates waiting for `accept`.
 
-The model stores a record through the `memory` skill, which runs `python3 bin/mistty-memory.py add|list|forget`. You can run it too. A rule can carry a check (`--check-reply`, `--check-tool`, `--check-path`): a match denies the tool call or sends the reply back. `import <index.md>` turns each `- ` line of a markdown index into a record, as a dry run until `--apply`. A near-duplicate bumps a count; a close one with a flipped negation or number is kept as contested. A forgotten record never comes back.
+The model stores a record through the `memory` skill, which runs `python3 bin/mistty-memory.py add|list|forget|report|eval`. You can run it too. A rule can carry a check (`--check-reply`, `--check-tool`, `--check-path`): a match denies the tool call, sends the reply back, and logs a rule denial. `report` summarizes the store and measures; `eval` scores capture, duplicates and rule adherence against label files. `import <index.md>` turns each `- ` line of a markdown index into a record, as a dry run until `--apply`.
 
 Install from the hub root: `python3 scripts/install.py mistty-memory`, then start a new session. Needs `python3` on the PATH. Tests: `python3 -m unittest discover tests` in this folder. Kept and lost from the 2.x memory module: [PORT.md](PORT.md).
 

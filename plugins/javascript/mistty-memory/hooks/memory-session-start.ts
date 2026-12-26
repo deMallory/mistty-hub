@@ -11,6 +11,7 @@
  */
 
 import { parentSessionId, projectDir, readEvent, writeReply } from '../_shared/vibe-hook.ts';
+import { recordRecall } from '../lib/measures.ts';
 import { Store, memoryRoot } from '../lib/memory-store.ts';
 import { loadSent, saveSent, sentPath, sessionStartText } from '../lib/session-recall.ts';
 
@@ -41,6 +42,13 @@ const main = async (): Promise<void> => {
 
   if (null !== file) {
     saveSent(file, new Set([ ...sent, ...hashes ]));
+  }
+
+  try {
+    recordRecall(cwd, event.session_id, hashes.length, root);
+  } catch (error) {
+    // A measure must never fail a session.
+    process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
   }
 
   writeReply({ hook_specific_output: { additional_context: text } });

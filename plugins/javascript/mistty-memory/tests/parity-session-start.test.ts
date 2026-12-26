@@ -43,7 +43,7 @@ const tree = (home: string, hash: string, base = home): Record<string, Buffer> =
     if (entry.isDirectory()) {
       Object.assign(out, tree(path, hash, base));
     } else {
-      out[path.slice(base.length + 1).replace(hash, '@REPO_HASH@')] = readFileSync(path);
+      out[path.slice(base.length + 1).replace(hash, '@REPO_HASH@')] = Buffer.from(readFileSync(path, 'utf8').replaceAll(hash, '@REPO_HASH@'), 'utf8');
     }
   }
 

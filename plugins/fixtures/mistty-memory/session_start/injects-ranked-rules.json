@@ -19,7 +19,8 @@
       }
     },
     "files": {
-      "mistty-hub/memory/sessions/s1.json": "[\"4923aba312093068\", \"aadb59d49135181f\"]"
+      "mistty-hub/memory/sessions/s1.json": "[\"4923aba312093068\", \"aadb59d49135181f\"]",
+      "mistty-hub/memory/measures.jsonl": "{\"event\": \"recall\", \"date\": \"@TODAY@\", \"repo\": \"@REPO_HASH@\", \"session_id\": \"s1\", \"count\": 2}\n"
     }
   }
 }

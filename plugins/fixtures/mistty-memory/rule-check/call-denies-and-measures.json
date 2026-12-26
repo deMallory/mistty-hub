@@ -1,0 +1,27 @@
+{
+  "target": "rule-check-call",
+  "input": {
+    "hook_event_name": "pre_tool",
+    "session_id": "s1",
+    "parent_session_id": null,
+    "cwd": "@REPO@",
+    "tool_name": "file_system.write_file",
+    "tool_input": {
+      "path": "notes.md",
+      "content": "hi"
+    }
+  },
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/records.jsonl": "@state/record-check-write.jsonl"
+  },
+  "expect": {
+    "exit_code": 0,
+    "reply": {
+      "decision": "deny",
+      "reason": "broke the rule 'no-write': Never write markdown notes."
+    },
+    "files": {
+      "mistty-hub/memory/measures.jsonl": "{\"event\": \"rule_denial\", \"date\": \"@TODAY@\", \"repo\": \"@REPO_HASH@\", \"session_id\": \"s1\", \"count\": 1, \"rules\": [\"rule/repo/no-write\"]}\n"
+    }
+  }
+}
