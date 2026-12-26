@@ -398,7 +398,7 @@ def _eval_duplicates(cwd: Path, root: Path | None, labels: Path | None) -> dict[
             total += 1
             verdict = entry.get("verdict")
             action = entry.get("action")
-            if verdict in DUPLICATE_VERDICTS or action in ("resighted", "contested", "closed"):
+            if (isinstance(verdict, str) and verdict in DUPLICATE_VERDICTS) or action in ("resighted", "contested", "closed"):
                 duplicates += 1
     return {"source": source, "total": total, "duplicates": duplicates, "rate": _ratio(duplicates, total)}
 

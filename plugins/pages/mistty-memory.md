@@ -30,9 +30,9 @@ Python and JavaScript implementations (twins: same plugin name and toolNamespace
 
 Types are `rule`, `preference`, `correction`, `decision`, `project_fact`, and `reference`. Scope is this repo or `global`. [34]
 
-Before each main-session turn, the `memory-recall` hook runs on `pre_agent` (Vibe's hook before the model runs; `match = "main"` means the main session only). It ranks `current()` repo and global records against the prompt with BM25 and sends the best matches as `additional_context` (extra text Vibe injects for the model). Each matching record is sent at most once per session. A later turn can still send a record that the cap or the character budget skipped. `recall_text` skips hashes already stored under `memory/sessions/`; it does not disable the hook after the first turn. [36] [37] [34]
+At `session_start` (main sessions only), `memory-session-start` injects the current repo and global `current()` rule records once, most seen first, capped at 60 rules, 200 lines and 40,000 characters. Before each main-session turn, the `memory-recall` hook runs on `pre_agent` (Vibe's hook before the model runs; `match = "main"` means the main session only). It ranks `current()` repo and global records against the prompt with BM25 and sends the best matches as `additional_context` (extra text Vibe injects for the model). Both hooks share the per-session sent-hash file, so each record is sent at most once per session. A later turn can still send a record that the cap or the character budget skipped. `recall_text` skips hashes already stored under `memory/sessions/`; it does not disable the hook after the first turn. [36] [37] [34]
 
-Two doors write memory. The `memory` skill (a named instruction pack the model can run) runs CLI `add` when the user states something to keep. Capture of a typed prompt is a candidate log; the user confirms with CLI `accept`. Capture always types the candidate as `rule` / `repo`, even when the sentence is a preference or a URL. Only candidates with ladder verdict `new` are proposed. The capture hook never writes the store and writes no stdout, so the model is not told that a candidate was logged. The skill documents `add`, `list`, and `forget`; `candidates` and `accept` are CLI-only. [40] [42] [39] [46]
+Two doors write memory. The `memory` skill (a named instruction pack the model can run) runs CLI `add` when the user states something to keep. Capture scores typed prompts into candidates; with `capture_auto_write` on (the default during the soak) each candidate runs through the same dedup ladder and may write the store, while still appending its verdict and action to `candidates.jsonl` and `measures.jsonl`. Set `capture_auto_write: false` in `$VIBE_HOME/mistty-hub/memory/config.json` to keep log-only candidates that the user confirms with CLI `accept`. Capture always types the candidate as `rule` / `repo`, even when the sentence is a preference or a URL. The capture hook writes no stdout, so the model is not told that a candidate was scored. The skill documents `add`, `list`, and `forget`; `candidates` and `accept` are CLI-only. [40] [42] [39] [46]
 
 From the plugin README the Python command is `python3 bin/mistty-memory.py add|list|forget`. The CLI module also documents `candidates` and `accept <id>`. The JavaScript twin's README stores records with `node ~/.vibe/plugins/mistty-memory/bin/mistty-memory.ts add|list|forget`. [44] [39] [62]
 
@@ -71,30 +71,34 @@ $TMP/home/mistty-hub/memory/sessions/s1.json
 {"key": "rule/repo/indent-with-tabs", "type": "rule", "scope": "repo", "subject": "indent-with-tabs", "statement": "This project indents with tabs.", "why": "", "how_to_apply": "Use tab characters, not spaces.", "status": "current", "valid_from": "2026-12-01", "valid_to": null, "superseded_by": null, "contested_with": null, "content_hash": "e6141520bbb52ed1", "source": {"origin": "cli"}, "seen_count": 1, "last_seen": "2026-12-01"}
 ```
 
-The printed `stored:` line is CLI `add` (`origin: cli` on the JSON). The capture hook never prints `stored:` and never writes `records.jsonl`. The second recall in session `s1` writes no stdout because `recall_text` skips hashes already saved under `memory/sessions/`. [39] [37] [34] [42]
+The printed `stored:` line is CLI `add` (`origin: cli` on the JSON). The capture hook never prints `stored:`; with `capture_auto_write` on it writes `records.jsonl` through `Store.admit` and logs the action in `candidates.jsonl` and `measures.jsonl`. The second recall in session `s1` writes no stdout because `recall_text` skips hashes already saved under `memory/sessions/`. [39] [37] [34] [42]
 
 ## How it works
 
 ```mermaid
 flowchart TD
-  A[User message in a main session] --> B[memory-recall pre_agent]
-  A --> C[memory-capture pre_agent]
+  A[Session start in a main session] --> S[memory-session-start]
+  A2[User message in a main session] --> B[memory-recall pre_agent]
+  A2 --> C[memory-capture pre_agent]
   D[memory skill or CLI add] --> E[admit: write through the ladder]
+  C -->|capture_auto_write on| E
   C --> F[candidates.jsonl]
-  F --> G[CLI accept]
+  F -->|capture_auto_write off| G[CLI accept]
   G --> E
   E --> H[records.jsonl append]
   H --> I[fold latest snapshot per content_hash]
+  I --> S
+  S -->|rules once per session| K[additional_context]
   I --> B
   B --> J[BM25 rank current repo plus global]
-  J --> K[additional_context, each hash at most once per session]
+  J --> K
   I --> L[rule-check-call pre_tool]
   I --> M[rule-check-reply post_agent]
   L --> N[deny the tool call]
   M --> O[deny the reply so the turn retries]
 ```
 
-**Capture.** The `memory-capture` hook runs on `pre_agent`, `match = "main"`. It skips a subagent (`parent_session_id` set). Each prompt sentence that matches a signal becomes a candidate, runs `decide` against `live()` repo plus global records (`live()` is current and contested; forgotten records are excluded), and appends to `candidates.jsonl` next to the repo store. Signals, in order: `remember`; correction phrases `to be clear`, `no wait`, `i mean`, `actually`, `instead`; rule words `never` and `always`; phrases `from now on`, `do not`, `don't`; a backtick path that contains `/`; an `http` or `https` URL. Subject comes from `subject_for`. `accept` takes an exact unclaimed candidate id, builds a record with `origin: capture`, and calls the same `admit` path as `add`. An empty, prefix, or already claimed id fails with exit 1 and `no proposed candidate`. Capture redacts secrets in the candidate `statement`, `subject`, and `id` (`key=value`, Bearer, URL userinfo, common token shapes) to `[REDACTED]` before logging. `candidates.jsonl` is pruned on append: entries older than 30 days are dropped, the last 200 parseable lines are kept, corrupt lines are dropped, and the rewrite is atomic mode 0600. Capture scores at most 20 sentences per turn (`SENTENCE_CAP`), each at least 3 characters after whitespace fold. [36] [42] [46] [47] [40] [39]
+**Capture.** The `memory-capture` hook runs on `pre_agent`, `match = "main"`. It skips a subagent (`parent_session_id` set). Each prompt sentence that matches a signal becomes a candidate, previews `decide` against `live()` repo plus global records (`live()` is current and contested; forgotten records are excluded), and appends to `candidates.jsonl` next to the repo store. With `capture_auto_write` on (the default), every candidate then calls `Store.admit` and logs its actual verdict, action (`stored`, `resighted`, `contested` or `closed`) and a `capture` measures row; with the config off, action is `proposed` and `accept` writes later. Signals, in order: `remember`; correction phrases `to be clear`, `no wait`, `i mean`, `actually`, `instead`; rule words `never` and `always`; phrases `from now on`, `do not`, `don't`; a backtick path that contains `/`; an `http` or `https` URL. Subject comes from `subject_for`. `accept` takes an exact unclaimed candidate id, builds a record with `origin: capture`, and calls the same `admit` path as `add`. An empty, prefix, or already claimed id fails with exit 1 and `no proposed candidate`. Capture redacts secrets in the candidate `statement`, `subject`, and `id` (`key=value`, Bearer, URL userinfo, common token shapes) to `[REDACTED]` before logging. `candidates.jsonl` is pruned on append: entries older than 30 days are dropped, the last 200 parseable lines are kept, corrupt lines are dropped, and the rewrite is atomic mode 0600. Capture scores at most 20 sentences per turn (`SENTENCE_CAP`), each at least 3 characters after whitespace fold. [36] [42] [46] [47] [40] [39]
 
 **Storage.** `Store.put` appends one JSON object plus newline to `records.jsonl`. The leaf store directories are created mode `0700`; their parent hub folders keep the process umask, and the log is opened append/create mode `0600`. Reads fold the log to the latest snapshot per `content_hash`. Empty lines, invalid JSON, and records missing string `content_hash`/`key`/`statement`/`subject`/`status`, optional string `why`/`how_to_apply`/`last_seen`, or a valid integer `seen_count` are skipped. `content_hash` is sixteen hex chars of sha256 of `key` + newline + the lowercased statement with Python `str.split()` whitespace runs collapsed to one ASCII space (Unicode whitespace including U+0085 and U+001C-U+001F; BOM is not folded). Repo folder name is sixteen hex chars of sha256 of the main-checkout path. A `.git` file starting `gitdir:` that points at `.../.git/worktrees/<name>` resolves to that checkout, so those worktrees share one store. Other worktree layouts do not. Global records live in `memory/global/`. `admit` runs the ladder, then writes a new snapshot, a bumped resighting, or a contested snapshot. [34] [35]
 
@@ -145,8 +149,10 @@ $VIBE_HOME/mistty-hub/memory/          # memory_root(); leaf dirs created 0700
 │   └── candidates.jsonl               # capture candidates and accept lines, created 0600
 ├── global/
 │   └── records.jsonl                  # --scope global
-└── sessions/
-    └── <session-id>.json              # JSON list of content hashes already sent
+├── sessions/
+│   └── <session-id>.json              # JSON list of content hashes already sent
+├── measures.jsonl                     # capture, recall and rule-denial rows, created 0600
+└── config.json                        # {"capture_auto_write": true} default, optional
 ```
 
 [34] [46] [59]
@@ -211,7 +217,7 @@ Each constraint that ruled those alternatives out:
 
 **One feature per plugin.** "One feature per plugin." Users pick what they want; a plugin never needs another one installed. Several plugins under `plugins/<name>/`, because Vibe's `/plugins` toggles each one. Effect: memory is its own package. It does not bundle gates, the corpus, or an enforcer judge. [27] [24]
 
-**No model calls of its own.** Hub catalog row for `mistty-memory` (plan text, not the shipped hook list): "`session_start` recall, `pre_agent` capture, MCP `memory_save`; no model call". `session_start` is a session-open hook the earlier forked CLI (2.x) had. The shipped plugin recalls on `pre_agent` and has no MCP `memory_save`. Risk table: "A plugin's model calls may not count as Vibe usage." Mitigation: "The plugins in this week make no model calls of their own." ADR (architecture decision record) for the 2.x module: "No model decides ADD, UPDATE or DELETE on the write path, in any phase." "Phase A (first ship, no model on the write path) calls none." Effect: Mem0's per-`add()` extractor, Graphiti's edge LLM, LangMem's subroutine, and Claude Code's live-turn writer are out of the hook. [24] [26] [36]
+**No model calls of its own.** Hub catalog row for `mistty-memory` (plan text, not the shipped hook list): "`session_start` recall, `pre_agent` capture, MCP `memory_save`; no model call". `session_start` is a session-open hook the earlier forked CLI (2.x) had. The shipped plugin recalls on `session_start` and `pre_agent` and has no MCP `memory_save`. Risk table: "A plugin's model calls may not count as Vibe usage." Mitigation: "The plugins in this week make no model calls of their own." ADR (architecture decision record) for the 2.x module: "No model decides ADD, UPDATE or DELETE on the write path, in any phase." "Phase A (first ship, no model on the write path) calls none." Effect: Mem0's per-`add()` extractor, Graphiti's edge LLM, LangMem's subroutine, and Claude Code's live-turn writer are out of the hook. [24] [26] [36]
 
 **Hooks only where the official CLI allows.** Official 3.1.4 `pre_tool` returns allow, deny, or allow with rewritten arguments. There is no ask. `pre_agent` can add model-only context. `post_agent` deny retries the turn, 3 times at most, and the model can ignore the retry. A rule that must hold goes in `pre_tool`. Plugin data is per session; state that outlives a session goes in `~/.vibe/mistty-hub/`. No statusline, theme, or slash command. The plugin binds `session_start` (ranked rule recall), `pre_agent` (matching recall, capture), `pre_tool` (deny a breaking call), `post_agent` (retry a breaking reply). [24] [28] [27] [36]
 
@@ -288,7 +294,7 @@ From the hub plugin itself:
 - Ranking drops any record that shares no BM25 term with the prompt. Tier 3 Jaccard walks every live record with at least 4 words. The character budget can skip a high-ranked record and still keep a later shorter one. [34] [44]
 - Contested records are stored and listed (`live()`) and are omitted from recall (`current()`). A contested rule with a check still enforces. [34] [52]
 - `forget` appends a `superseded` snapshot with `superseded_by` empty. A later add of that key or `content_hash` is `closed` (`refused`, CLI exit 1). There is no successor rewrite. [34] [39]
-- Session sent files are pruned only when recall writes a new sent file, and only after 30 days. [37]
+- Session sent files are pruned only when `memory-recall` or `memory-session-start` writes a new sent file, and only after 30 days. [37]
 - `\d`, `\s`, `\w`, `\b`, inline flags, conditionals, `\N`, and `\p` are refused in checks so Python and JavaScript do not silently interpret them differently. A tool-input float such as `1000.0` serializes as `1000` in JavaScript. `flips()` number tokens use Unicode decimal digits in both twins. `normalize` still follows each runtime's Unicode character tables, so fingerprints and tier-2 comparisons can diverge for characters added in a newer Unicode version. [44] [34] [35]
 - A stored check this twin cannot parse is skipped (fail open at enforce time). [52]
 - Capture always proposes `type=rule` `scope=repo`; during the soak it auto-writes through the same dedup ladder, recording the action and verdict in `candidates.jsonl` and `measures.jsonl`. `accept` keeps repo scope for the log-only mode. Capture writes nothing to stdout, so the model is not told that a candidate was logged. [46] [39] [42]

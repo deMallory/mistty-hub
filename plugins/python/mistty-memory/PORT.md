@@ -10,7 +10,7 @@
 | `memory_forget.py`: close with no successor, refuse it again | `forget` | Kept |
 | Session-start recall of `rule` records, most seen first | `session_start`, main only | Kept: current repo plus global rules, 60 rules / 200 lines / 40,000 chars, shared sent hashes with `pre_agent` |
 | Per-message recall of matching records | `pre_agent`, main only | Kept changed: every type, BM25, 8 records, 6000 chars |
-| `recalled.jsonl`: no second copy on resume | per-session sent list | Kept per session id; untested on fork |
+| `recalled.jsonl`: no second copy on resume | per-session sent list shared by `session_start` and `pre_agent` | Kept per session id; covered by twin parity tests |
 | Post-turn capture scorer and `candidates.jsonl` | pre_agent hook, `candidates`, `accept` | Changed: candidates auto-write through `Store.admit` by default (`config.json` `capture_auto_write`), still logged to candidates.jsonl; `accept` remains for off mode |
 | Checked records: reply regex, command pattern, path glob | `check` on a rule, `add --check-reply|--check-tool|--check-path`, rule-check-call and rule-check-reply hooks | Kept: a match denies the call or sends the reply back; a subagent reply is allowed at once |
 

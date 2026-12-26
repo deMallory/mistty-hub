@@ -307,6 +307,16 @@ test('eval duplicate rate defaults to capture verdicts', () => withSide(side => 
   assert.equal(data.rule_adherence, null);
 }));
 
+test('eval tolerates non-string verdict and action', () => withSide(side => {
+  appendLog(side.repo, side.rootPath, [ { id: 'x', at: today(), verdict: [ 'weird' ], action: { a: 1 } } ] as unknown as Parameters<typeof appendLog>[2]);
+  const run = cli(side, 'eval', '--json');
+
+  assert.equal(run.status, 0, run.stderr);
+  const data = JSON.parse(run.stdout) as Record<string, unknown>;
+
+  assert.deepStrictEqual(data.duplicates, { source: 'candidates', total: 1, duplicates: 0 });
+}));
+
 test('eval missing label file is refused', () => withSide(side => {
   const run = cli(side, 'eval', '--capture-labels', join(side.root, 'missing.jsonl'));
 

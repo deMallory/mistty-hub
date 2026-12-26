@@ -1,13 +1,13 @@
-"""The post-turn capture scorer and the candidates log. Stdlib only.
+"""The pre_agent capture scorer and the candidates log. Stdlib only.
 
-A post_agent hook scores the user's turn text for signals that a fact worth
+A pre_agent hook scores the user's turn text for signals that a fact worth
 keeping was stated: the word "remember", a correction verb, a rule shape, a
-quoted path or a URL. Each sentence that scores becomes a candidate, and every
-candidate runs the dedup ladder against the live records. Candidates append to
-`candidates.jsonl` next to the repo's store, never to the store itself, and old or
-over-cap lines are pruned when a candidate is appended. The
-user confirms one with the CLI's `accept`, which sends it through the same path
-as `add`, so the ladder still decides and duplicates never land.
+quoted path or a URL. Each sentence that scores becomes a candidate. With
+capture_auto_write on (the default), every candidate runs through Store.admit
+and may write the store; its action and verdict are logged in candidates.jsonl
+next to the repo's store. With capture_auto_write off, candidates only log and
+the user confirms one with the CLI's `accept`, which sends it through the same
+path as `add`. Old or over-cap log lines are pruned when a candidate is appended.
 """
 
 from __future__ import annotations

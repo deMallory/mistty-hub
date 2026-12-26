@@ -254,6 +254,13 @@ class EvalRows(Isolated):
         self.assertIsNone(data["capture_recall"])
         self.assertIsNone(data["rule_adherence"])
 
+    def test_eval_tolerates_non_string_verdict_and_action(self) -> None:
+        capture.append_log(self.repo, [{"id": "x", "at": ms.today(), "verdict": ["weird"], "action": {"a": 1}}])
+        run = self.cli("eval", "--json")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        data = json.loads(run.stdout)
+        self.assertEqual(data["duplicates"], {"source": "candidates", "total": 1, "duplicates": 0})
+
     def test_eval_missing_label_file_is_refused(self) -> None:
         run = self.cli("eval", "--capture-labels", str(Path(self.tmp.name) / "missing.jsonl"))
         self.assertEqual(run.returncode, 2)
