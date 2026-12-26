@@ -113,7 +113,7 @@ class Log(Isolated):
         self.assertEqual(entry["id"], entries[0]["id"])
         capture.mark_accepted(self.repo, entry["id"], ms.NEW)
         self.assertEqual(capture.proposed(self.repo), [])
-        self.assertIsNotNone(capture.find_candidate(self.repo, entry["id"]))
+        self.assertIsNone(capture.find_candidate(self.repo, entry["id"]))
 
     def test_a_corrupt_line_is_skipped(self) -> None:
         capture.append_log(self.repo, [{"id": "aa", "verdict": "new"}])
@@ -137,10 +137,11 @@ class EndToEnd(Isolated):
         self.assertIn(f"stored: rule/repo/", first.stdout)
         self.assertIn("no proposed candidates", self.cli("candidates").stdout)
         second = self.cli("accept", entry_id)
-        self.assertIn("seen again", second.stdout)
+        self.assertEqual(second.returncode, 1)
+        self.assertIn("no proposed candidate", second.stdout)
         records = ms.Store.for_scope("repo", self.repo).records()
         self.assertEqual(len(records), 1)
-        self.assertEqual(records[0]["seen_count"], 2)
+        self.assertEqual(records[0]["seen_count"], 1)
         self.assertEqual(records[0]["source"], {"origin": "capture"})
 
     def test_a_repeated_turn_is_logged_as_a_resighting_not_proposed(self) -> None:

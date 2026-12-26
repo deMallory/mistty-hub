@@ -20,7 +20,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pyJson } from '../_shared/py-json.ts';
-import { decide, makeRecord, repoHash, subjectFor, today } from './memory-store.ts';
+import { CLOSED, SUPERSEDED } from '../constants/record.ts';
+import { decide, makeRecord, repoHash, subjectFor, today, withDirectoryLock } from './memory-store.ts';
 import type { MemoryRecord } from '../types/record.ts';
 
 /** The candidates log's file name, next to the repo's records.jsonl. */
@@ -34,6 +35,13 @@ const MIN_SENTENCE_CHARS = 3;
 
 /** The short id is this many hex chars of the sha256. */
 const ID_CHARS = 8;
+
+/** Old candidate lines and lines beyond this cap are pruned on append. */
+const CANDIDATE_MAX_AGE_DAYS = 30;
+export const CANDIDATE_MAX_ENTRIES = 200;
+
+/** A hidden secret marker in logged candidate text. */
+export const REDACTED = '[REDACTED]';
 
 /** One line of the candidates log: a scored candidate, or an accept event. */
 export type LogEntry = Record<string, unknown>;
@@ -49,6 +57,31 @@ const RULE_PHRASES = [ 'from now on', 'do not', 'don\'t' ];
 const QUOTED = /`[^`\n]+`/g;
 const URL = /https?:\/\/\S+/;
 const SENTENCE = /(?<=[.!?])\s+|\n+/;
+const URL_USERINFO = /(https?:\/\/)[^/\s:@]+:[^/\s@]+@/g;
+const BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
+const SECRET_KEY = /\b(token|secret|password|passwd|pwd|api[_-]?key|apikey|access[_-]?key|auth[_-]?token|client[_-]?secret|credentials?)\b(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi;
+const TOKEN_SHAPES = [
+  /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
+  /\bsk-[A-Za-z0-9_-]{10,}\b/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
+];
+
+/** Hide common credentials before prompt text reaches candidates.jsonl. */
+export const redact = (text: string): string => {
+  let out = text.replace(URL_USERINFO, `$1${REDACTED}@`);
+
+  out = out.replace(BEARER, `Bearer ${REDACTED}`);
+  out = out.replace(SECRET_KEY, (_match, key: string, separator: string) => `${key}${separator}${REDACTED}`);
+
+  for (const pattern of TOKEN_SHAPES) {
+    out = out.replace(pattern, REDACTED);
+  }
+
+  return out;
+};
 
 /** The capture signals one sentence matches, in a fixed order. */
 export const signals = (sentence: string): string[] => {
@@ -118,27 +151,36 @@ export const scoreTurn = (text: string, live: MemoryRecord[], turnId: string, at
   const day = at ?? today();
   const entries: LogEntry[] = [];
   const seen = new Set<string>();
+  const closed = live.filter(r => SUPERSEDED === r.status && !r.superseded_by);
+  const active = live.filter(r => SUPERSEDED !== r.status);
 
   for (const sentence of sentences(text)) {
     const matched = signals(sentence);
 
-    if (0 === matched.length || seen.has(sentence)) {
+    if (0 === matched.length) {
       continue;
     }
 
-    seen.add(sentence);
-    const candidate = makeRecord({ type_: 'rule', scope: 'repo', subject: subjectFor(sentence), statement: sentence, origin: 'capture' });
-    const [ verdict ] = decide(candidate, live);
+    const statement = redact(sentence);
+
+    if (seen.has(statement)) {
+      continue;
+    }
+
+    seen.add(statement);
+    const candidate = makeRecord({ type_: 'rule', scope: 'repo', subject: subjectFor(statement), statement, origin: 'capture' });
+    const gone = closed.some(r => r.key === candidate.key || r.content_hash === candidate.content_hash);
+    const verdict = gone ? CLOSED : decide(candidate, active)[0];
 
     entries.push({
-      id: candidateId(turnId, sentence),
+      id: candidateId(turnId, statement),
       at: day,
       turn_id: turnId,
       score: matched.length,
       signals: matched,
       verdict,
       subject: candidate.subject,
-      statement: sentence,
+      statement,
     });
   }
 
@@ -148,15 +190,92 @@ export const scoreTurn = (text: string, live: MemoryRecord[], turnId: string, at
 /** The candidates log of the repo holding cwd, under the memory root. */
 export const candidatesPath = (cwd: string, root: string): string => path.join(root, repoHash(cwd), CANDIDATES_FILE);
 
-/** Append lines to the candidates log; the file is never rewritten. */
+const rewriteAtomic = (file: string, text: string): void => {
+  const folder = path.dirname(file);
+  const temporary = path.join(folder, `.candidates.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`);
+
+  try {
+    fs.writeFileSync(temporary, text, { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(temporary, file);
+  } catch (error) {
+    try {
+      fs.unlinkSync(temporary);
+    } catch {
+      // Never created.
+    }
+
+    throw error;
+  }
+};
+
+/** Drop old, over-cap and corrupt candidate lines, keeping the log bounded. */
+const pruneLocked = (file: string): void => {
+  let original: string;
+
+  try {
+    original = fs.readFileSync(file, 'utf8');
+  } catch {
+    return;
+  }
+
+  const cutoff = new Date(Date.now() - CANDIDATE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  let kept: string[] = [];
+
+  for (const line of original.split('\n')) {
+    if ('' === line.trim()) {
+      continue;
+    }
+
+    let entry: unknown;
+
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+
+    if (!isRecord(entry)) {
+      continue;
+    }
+
+    const at = entry.at;
+
+    if ('string' === typeof at && 10 <= at.length && at.slice(0, 10) < cutoff) {
+      continue;
+    }
+
+    kept.push(line);
+  }
+
+  if (CANDIDATE_MAX_ENTRIES < kept.length) {
+    kept = kept.slice(-CANDIDATE_MAX_ENTRIES);
+  }
+
+  const text = kept.map(line => `${line}\n`).join('');
+
+  if (text !== original) {
+    rewriteAtomic(file, text);
+  }
+};
+
+/** Drop old, over-cap and corrupt candidate lines, keeping the log bounded. */
+export const pruneLog = (cwd: string, root: string): void => {
+  const file = candidatesPath(cwd, root);
+
+  withDirectoryLock(path.dirname(file), () => pruneLocked(file));
+};
+
+/** Append lines to the candidates log, then prune it. */
 export const appendLog = (cwd: string, root: string, entries: LogEntry[]): void => {
   const file = candidatesPath(cwd, root);
 
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  withDirectoryLock(path.dirname(file), () => {
+    for (const entry of entries) {
+      fs.appendFileSync(file, `${pyJson(entry)}\n`, { encoding: 'utf8', mode: 0o600 });
+    }
 
-  for (const entry of entries) {
-    fs.appendFileSync(file, `${pyJson(entry)}\n`, { encoding: 'utf8', mode: 0o600 });
-  }
+    pruneLocked(file);
+  });
 };
 
 /** Every parseable line of the log; a corrupt line is skipped. */
@@ -203,18 +322,27 @@ export const acceptedIds = (cwd: string, root: string): Set<string> => {
   return taken;
 };
 
+/** A candidate line carries enough to list and accept. */
+const claimable = (entry: LogEntry): boolean =>
+  'new' === entry.verdict && 'string' === typeof entry.id && 'string' === typeof entry.statement && 'string' === typeof entry.subject;
+
 /** The NEW candidates no accept line has claimed yet. */
 export const proposed = (cwd: string, root: string): LogEntry[] => {
   const taken = acceptedIds(cwd, root);
 
-  return readLog(cwd, root).filter(entry =>
-    'new' === entry.verdict && 'string' === typeof entry.id && !taken.has(entry.id));
+  return readLog(cwd, root).filter(entry => claimable(entry) && !taken.has(entry.id as string));
 };
 
-/** The logged NEW candidate whose id is or starts with `ref`. */
+/** The unclaimed NEW candidate with exactly this id. */
 export const findCandidate = (cwd: string, root: string, ref: string): LogEntry | null => {
+  if ('' === ref) {
+    return null;
+  }
+
+  const taken = acceptedIds(cwd, root);
+
   for (const entry of readLog(cwd, root)) {
-    if ('new' === entry.verdict && 'string' === typeof entry.id && entry.id.startsWith(ref)) {
+    if (claimable(entry) && entry.id === ref && !taken.has(entry.id as string)) {
       return entry;
     }
   }

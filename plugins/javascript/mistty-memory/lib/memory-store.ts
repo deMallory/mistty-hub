@@ -33,6 +33,10 @@ const HALF = 0.5;
 const HEAD_WORDS = 5;
 const TAIL_CHARS = 8;
 const GITDIR = 'gitdir:';
+const LOCK_DIR = '.store.lock';
+const LOCK_STALE_MS = 30_000;
+const LOCK_WAIT_MS = 10_000;
+const LOCK_RETRY_MS = 10;
 
 /** A record the store refuses to build: bad type, scope or subject. */
 export class RecordError extends Error {
@@ -308,6 +312,89 @@ export const mainCheckout = (root: string): string => {
 /** The repo hash: sha256 of the main checkout path, sixteen hex chars. */
 export const repoHash = (cwd: string): string => sha16(mainCheckout(repoRoot(cwd)));
 
+/** Synchronous sleep for the short lock retry loop. */
+const sleepSync = (ms: number): void => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
+/** Serialize read-decide-append on one directory across processes. */
+export const withDirectoryLock = <T>(directory: string, fn: () => T): T => {
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const lock = path.join(directory, LOCK_DIR);
+  const deadline = Date.now() + LOCK_WAIT_MS;
+
+  for (;;) {
+    try {
+      fs.mkdirSync(lock, { mode: 0o700 });
+      break;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+
+      if ('EEXIST' !== code) {
+        throw error;
+      }
+
+      try {
+        if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) {
+          fs.rmdirSync(lock);
+          continue;
+        }
+      } catch {
+        // Lock vanished meanwhile: retry at once.
+      }
+
+      if (Date.now() >= deadline) {
+        throw new Error(`timed out waiting for memory store lock: ${lock}`);
+      }
+
+      sleepSync(LOCK_RETRY_MS);
+    }
+  }
+
+  try {
+    return fn();
+  } finally {
+    try {
+      fs.rmdirSync(lock);
+    } catch {
+      // Already gone.
+    }
+  }
+};
+
+const STATUSES = new Set<string>([ CURRENT, SUPERSEDED, CONTESTED ]);
+const REQUIRED_TEXT = [ 'content_hash', 'key', 'statement', 'subject', 'status' ];
+const OPTIONAL_TEXT = [ 'why', 'how_to_apply', 'last_seen' ];
+
+/** A folded record must carry the fields recall, list and admit dereference. */
+const validRecord = (value: unknown): value is MemoryRecord => {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  if (!REQUIRED_TEXT.every(field => 'string' === typeof value[field])) {
+    return false;
+  }
+
+  if (!STATUSES.has(value.status as string)) {
+    return false;
+  }
+
+  if (!OPTIONAL_TEXT.every(field => !(field in value) || 'string' === typeof value[field])) {
+    return false;
+  }
+
+  if ('seen_count' in value) {
+    try {
+      recordInt(value as unknown as MemoryRecord, 'seen_count', 1);
+    } catch {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 /** One append-only log, folded to the latest snapshot per record. */
 export class Store {
   readonly directory: string;
@@ -357,8 +444,8 @@ export class Store {
         continue;
       }
 
-      if (isRecord(record) && 'string' === typeof record.content_hash) {
-        latest.set(record.content_hash, record as MemoryRecord);
+      if (validRecord(record)) {
+        latest.set(record.content_hash, record);
       }
     }
 
@@ -377,42 +464,46 @@ export class Store {
 
   /** Runs the ladder on `candidate`, writes what it decided, returns the verdict and match. */
   admit(candidate: MemoryRecord, at?: string): [string, MemoryRecord | null] {
-    const records = this.records();
+    return withDirectoryLock(this.directory, () => {
+      const records = this.records();
 
-    for (const record of records) {
-      if (closedForGood(record) && (record.key === candidate.key || record.content_hash === candidate.content_hash)) {
-        return [ CLOSED, record ];
+      for (const record of records) {
+        if (closedForGood(record) && (record.key === candidate.key || record.content_hash === candidate.content_hash)) {
+          return [ CLOSED, record ];
+        }
       }
-    }
 
-    const liveRecords = records.filter(r => SUPERSEDED !== r.status);
-    const [ verdict, match ] = decide(candidate, liveRecords);
+      const liveRecords = records.filter(r => SUPERSEDED !== r.status);
+      const [ verdict, match ] = decide(candidate, liveRecords);
 
-    if (NEW === verdict) {
-      this.put(candidate);
-    } else if (RESIGHTING === verdict && null !== match) {
-      match.seen_count = recordInt(match, 'seen_count', 1) + 1;
-      match.last_seen = max(at ?? candidate.last_seen, (match.last_seen ?? '') as string);
-      this.put(match);
-    } else if (null !== match) {
-      this.put({ ...candidate, status: CONTESTED, contested_with: match.content_hash });
-    }
+      if (NEW === verdict) {
+        this.put(candidate);
+      } else if (RESIGHTING === verdict && null !== match) {
+        match.seen_count = recordInt(match, 'seen_count', 1) + 1;
+        match.last_seen = max(at ?? candidate.last_seen, (match.last_seen ?? '') as string);
+        this.put(match);
+      } else if (null !== match) {
+        this.put({ ...candidate, status: CONTESTED, contested_with: match.content_hash });
+      }
 
-    return [ verdict, match ];
+      return [ verdict, match ] as [string, MemoryRecord | null];
+    });
   }
 
   /** Closes every live record whose key or content hash is `ref`, with no successor. */
   forget(ref: string, at?: string): MemoryRecord[] {
     const closed: MemoryRecord[] = [];
 
-    for (const record of this.live()) {
-      if (ref === record.key || ref === record.content_hash) {
-        const shut: MemoryRecord = { ...record, status: SUPERSEDED, valid_to: at ?? today(), superseded_by: null };
+    withDirectoryLock(this.directory, () => {
+      for (const record of this.live()) {
+        if (ref === record.key || ref === record.content_hash) {
+          const shut: MemoryRecord = { ...record, status: SUPERSEDED, valid_to: at ?? today(), superseded_by: null };
 
-        this.put(shut);
-        closed.push(shut);
+          this.put(shut);
+          closed.push(shut);
+        }
       }
-    }
+    });
 
     return closed;
   }
@@ -619,12 +710,17 @@ const byLastSeenDesc = (a: string, b: string): number => {
   return 0;
 };
 
+const NEWLINES = /[\r\n\u2028\u2029]+/g;
+
+/** Flatten newlines so one record can never forge another context bullet. */
+const oneLine = (text: unknown): string => String(text).replace(NEWLINES, ' ').trim();
+
 /** One record as a context line, with its how-to-apply under the statement. */
 export const entry = (record: MemoryRecord): string => {
-  let line = `- ${record.statement}`;
+  let line = `- ${oneLine(record.statement)}`;
 
   if (record.how_to_apply) {
-    line += `\n  How to apply: ${record.how_to_apply}`;
+    line += `\n  How to apply: ${oneLine(record.how_to_apply)}`;
   }
 
   return line;

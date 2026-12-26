@@ -132,7 +132,7 @@ test('a new candidate is proposed until an accept line claims it', () => {
     assert.equal(entry?.id, entries[0]?.id);
     markAccepted(side.repo, side.rootPath, String(entry?.id), NEW);
     assert.deepStrictEqual(proposed(side.repo, side.rootPath), []);
-    assert.notEqual(findCandidate(side.repo, side.rootPath, String(entry?.id)), null);
+    assert.equal(findCandidate(side.repo, side.rootPath, String(entry?.id)), null);
   } finally {
     side.cleanup();
   }
@@ -172,11 +172,12 @@ test('end to end: hook, candidates, accept, accept again', () => {
     assert.ok(cli(side.home, side.repo, 'candidates').stdout.includes('no proposed candidates'));
     const second = cli(side.home, side.repo, 'accept', entryId);
 
-    assert.ok(second.stdout.includes('seen again'), second.stdout);
+    assert.equal(second.status, 1);
+    assert.ok(second.stdout.includes('no proposed candidate'), second.stdout);
     const records = Store.forScope('repo', side.repo, side.rootPath).records();
 
     assert.equal(records.length, 1);
-    assert.equal(records[0]?.seen_count, 2);
+    assert.equal(records[0]?.seen_count, 1);
     assert.deepStrictEqual(records[0]?.source, { origin: 'capture' });
   } finally {
     side.cleanup();

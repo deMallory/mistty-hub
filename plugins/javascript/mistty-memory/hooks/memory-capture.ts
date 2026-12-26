@@ -35,7 +35,7 @@ const main = async (): Promise<void> => {
   const turnRaw = 'string' === typeof event.turn_id ? event.turn_id : event.session_id;
   const turnId = 'string' === typeof turnRaw && '' !== turnRaw ? turnRaw : 'turn';
   const root = memoryRoot(process.env.VIBE_HOME);
-  const live = [ ...Store.forScope('repo', cwd, root).live(), ...Store.forScope('global', cwd, root).live() ];
+  const live = [ ...Store.forScope('repo', cwd, root).records(), ...Store.forScope('global', cwd, root).records() ];
   const entries = scoreTurn(prompt, live, turnId);
 
   if (0 < entries.length) {

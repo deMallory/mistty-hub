@@ -12,6 +12,7 @@ Global records live under `<VIBE_HOME>/mistty-hub/memory/global/`.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from enum import StrEnum
 import hashlib
@@ -21,7 +22,8 @@ from operator import attrgetter, itemgetter
 import os
 from pathlib import Path
 import re
-from typing import Any, NamedTuple
+import time
+from typing import Any, Iterator, NamedTuple
 
 TYPES = ("rule", "preference", "correction", "decision", "project_fact", "reference")
 SCOPES = ("repo", "global")
@@ -63,6 +65,10 @@ BM25_B = 0.75
 
 _HASH_CHARS = 16
 _SUBJECT = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_LOCK_DIR = ".store.lock"
+_LOCK_STALE_SECONDS = 30
+_LOCK_WAIT_SECONDS = 10.0
+_LOCK_RETRY_SECONDS = 0.01
 _WORD = re.compile(r"[^\W_]+")
 _GITDIR = "gitdir:"
 
@@ -236,6 +242,60 @@ def repo_hash(cwd: Path) -> str:
     return hashlib.sha256(resolved.encode()).hexdigest()[:_HASH_CHARS]
 
 
+@contextmanager
+def directory_lock(directory: Path) -> Iterator[None]:
+    """Serialize read-decide-append on one directory across processes."""
+    directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+    lock = directory / _LOCK_DIR
+    deadline = time.monotonic() + _LOCK_WAIT_SECONDS
+    while True:
+        try:
+            os.mkdir(lock, 0o700)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > _LOCK_STALE_SECONDS:
+                    os.rmdir(lock)
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"timed out waiting for memory store lock: {lock}")
+            time.sleep(_LOCK_RETRY_SECONDS)
+    try:
+        yield
+    finally:
+        try:
+            os.rmdir(lock)
+        except OSError:
+            pass
+
+
+_STATUSES = frozenset({CURRENT, SUPERSEDED, CONTESTED})
+_REQUIRED_TEXT = ("content_hash", "key", "statement", "subject", "status")
+_OPTIONAL_TEXT = ("why", "how_to_apply", "last_seen")
+
+
+def _valid_record(record: Any) -> bool:
+    """A folded record must carry the fields recall, list and admit dereference."""
+    if not isinstance(record, dict):
+        return False
+    if any(not isinstance(record.get(field), str) for field in _REQUIRED_TEXT):
+        return False
+    if record["status"] not in _STATUSES:
+        return False
+    if any(field in record and not isinstance(record[field], str) for field in _OPTIONAL_TEXT):
+        return False
+    if "seen_count" in record:
+        if isinstance(record["seen_count"], bool):
+            return False
+        try:
+            record_int(record, "seen_count", 1)
+        except RecordError:
+            return False
+    return True
+
+
 class Store:
     """One append-only log, folded to the latest snapshot per record."""
 
@@ -268,7 +328,7 @@ class Store:
                 record = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(record, dict) and isinstance(record.get("content_hash"), str):
+            if _valid_record(record):
                 latest[record["content_hash"]] = record
         return list(latest.values())
 
@@ -280,32 +340,34 @@ class Store:
 
     def admit(self, candidate: dict[str, Any], *, at: str | None = None) -> tuple[str, dict[str, Any] | None]:
         """Run the ladder on `candidate`, write what it decided, return the verdict and match."""
-        records = self.records()
-        for record in records:
-            if _closed_for_good(record) and (
-                record["key"] == candidate["key"]
-                or record["content_hash"] == candidate["content_hash"]
-            ):
-                return CLOSED, record
-        verdict, match = decide(candidate, [r for r in records if r.get("status") != SUPERSEDED])
-        if verdict == NEW:
-            self.put(candidate)
-        elif verdict == RESIGHTING and match is not None:
-            match["seen_count"] = record_int(match, "seen_count", 1) + 1
-            match["last_seen"] = max(at or candidate["last_seen"], match.get("last_seen", ""))
-            self.put(match)
-        elif match is not None:
-            self.put({**candidate, "status": CONTESTED, "contested_with": match["content_hash"]})
-        return verdict, match
+        with directory_lock(self.directory):
+            records = self.records()
+            for record in records:
+                if _closed_for_good(record) and (
+                    record["key"] == candidate["key"]
+                    or record["content_hash"] == candidate["content_hash"]
+                ):
+                    return CLOSED, record
+            verdict, match = decide(candidate, [r for r in records if r.get("status") != SUPERSEDED])
+            if verdict == NEW:
+                self.put(candidate)
+            elif verdict == RESIGHTING and match is not None:
+                match["seen_count"] = record_int(match, "seen_count", 1) + 1
+                match["last_seen"] = max(at or candidate["last_seen"], match.get("last_seen", ""))
+                self.put(match)
+            elif match is not None:
+                self.put({**candidate, "status": CONTESTED, "contested_with": match["content_hash"]})
+            return verdict, match
 
     def forget(self, ref: str, *, at: str | None = None) -> list[dict[str, Any]]:
         """Close every live record whose key or content hash is `ref`, with no successor."""
         closed = []
-        for record in self.live():
-            if ref in (record["key"], record["content_hash"]):
-                shut = {**record, "status": SUPERSEDED, "valid_to": at or today(), "superseded_by": None}
-                self.put(shut)
-                closed.append(shut)
+        with directory_lock(self.directory):
+            for record in self.live():
+                if ref in (record["key"], record["content_hash"]):
+                    shut = {**record, "status": SUPERSEDED, "valid_to": at or today(), "superseded_by": None}
+                    self.put(shut)
+                    closed.append(shut)
         return closed
 
 
@@ -410,10 +472,17 @@ def rank(prompt: str, records: list[dict[str, Any]]) -> list[tuple[float, dict[s
     return [(ranked.score, ranked.record) for ranked in scored]
 
 
+_NEWLINES = re.compile(r"[\r\n\u2028\u2029]+")
+
+
+def _one_line(text: Any) -> str:
+    return _NEWLINES.sub(" ", str(text)).strip()
+
+
 def entry(record: dict[str, Any]) -> str:
-    line = f"- {record['statement']}"
+    line = f"- {_one_line(record['statement'])}"
     if record.get("how_to_apply"):
-        line += f"\n  How to apply: {record['how_to_apply']}"
+        line += f"\n  How to apply: {_one_line(record['how_to_apply'])}"
     return line
 
 
