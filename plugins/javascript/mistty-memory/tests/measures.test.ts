@@ -19,6 +19,7 @@ import {
   measuresPath,
   readMeasures,
   recordCapture,
+  recordModelCall,
   recordRecall,
   recordRuleDenial,
 } from '../lib/measures.ts';
@@ -111,7 +112,30 @@ const writeLabels = (side: Side, name: string, rows: Record<string, unknown>[]):
 
 test('config: capture_auto_write defaults on and reads false', () => withSide(side => {
   assert.equal(captureAutoWrite(side.rootPath), true);
-  assert.deepStrictEqual(loadConfig(side.rootPath), { capture_auto_write: true });
+  assert.deepStrictEqual(loadConfig(side.rootPath), {
+    capture_auto_write: true,
+    mistral_base_url: 'https://api.eu.mistral.ai/v1',
+    mistral_model: 'mistral-5-nano',
+    mistral_models: {
+      triage: 'mistral-5-nano',
+      capture: 'ministral-8b-latest',
+      dedup: 'ministral-8b-latest',
+      prose: 'shieldstral-1-0-3b',
+    },
+    mistral_timeout_seconds: 15,
+    mistral_max_tokens: 512,
+    mistral_max_retries: 2,
+    mistral_retry_backoff_seconds: 0.5,
+    mistral_daily_budget_eur: 30,
+    mistral_api_key: '',
+    mistral_prices_eur: {
+      'mistral-5-nano': { input: 0.105, output: 0.3 },
+      'ministral-3b-latest': { input: 0.1, output: 0.1 },
+      'ministral-8b-latest': { input: 0.15, output: 0.15 },
+      'mistral-5-flash': { input: 0.21, output: 0.6 },
+      'shieldstral-1-0-3b': { input: 0.1, output: 0.1 },
+    },
+  });
   writeConfig(side, { capture_auto_write: false });
   assert.equal(captureAutoWrite(side.rootPath), false);
   writeConfig(side, { capture_auto_write: 'no' });
@@ -230,6 +254,71 @@ test('measure helpers keep 0600, skip corrupt lines and tally in report', () => 
   assert.deepStrictEqual(capture.verdicts, { new: 1, resighting: 1 });
   assert.deepStrictEqual(report.recalls, { events: 1, records: 3 });
   assert.deepStrictEqual(report.rule_denials, { events: 1, count: 1 });
+}));
+
+test('recordModelCall writes the exact row shape, clamps counts and keeps 0600', () => withSide(side => {
+  const file = measuresPath(side.rootPath);
+
+  recordModelCall(side.repo, 's1', side.rootPath, {
+    task: 'triage',
+    model: 'mistral-5-nano',
+    promptVersion: 'v1',
+    status: 'ok',
+    latencyMs: 42,
+    promptTokens: 12,
+    completionTokens: 7,
+    costEur: 0.000003,
+    cacheHit: false,
+    attempts: 1,
+    at: '2026-12-26',
+  });
+  recordModelCall(side.repo, 42, side.rootPath, {
+    task: 'dedup',
+    model: 'ministral-8b-latest',
+    promptVersion: 'v2',
+    status: 'error',
+    latencyMs: -5,
+    error: 'timeout',
+    attempts: 3,
+    at: '2026-12-26',
+  });
+  const rows = readMeasures(side.rootPath);
+
+  assert.equal(rows.length, 2);
+  assert.deepStrictEqual(rows[0], {
+    event: 'model_call',
+    date: '2026-12-26',
+    repo: repoHash(side.repo),
+    session_id: 's1',
+    task: 'triage',
+    model: 'mistral-5-nano',
+    prompt_version: 'v1',
+    status: 'ok',
+    latency_ms: 42,
+    prompt_tokens: 12,
+    completion_tokens: 7,
+    cost_eur: 0.000003,
+    cache_hit: false,
+    attempts: 1,
+  });
+  assert.deepStrictEqual(rows[1], {
+    event: 'model_call',
+    date: '2026-12-26',
+    repo: repoHash(side.repo),
+    session_id: '',
+    task: 'dedup',
+    model: 'ministral-8b-latest',
+    prompt_version: 'v2',
+    status: 'error',
+    latency_ms: 0,
+    prompt_tokens: 0,
+    completion_tokens: 0,
+    cost_eur: 0,
+    cache_hit: false,
+    attempts: 3,
+    error: 'timeout',
+  });
+  assert.equal(statSync(file).mode & 0o777, 0o600);
 }));
 
 test('report counts store statuses and prints human and JSON', () => withSide(side => {

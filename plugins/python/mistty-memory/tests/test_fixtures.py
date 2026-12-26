@@ -6,7 +6,8 @@ stage_mtime?, expect}, where target is hook or cli. Placeholders /vibe-home and
 /repo stand for the per-test temp VIBE_HOME and repo, @REPO_HASH@ for the repo's
 memory folder hash, and @TODAY@ for the current UTC date; @state/<name> reads
 plugins/fixtures/mistty-memory/state/<name>. repo_files writes files into the
-temp repo (for import indexes).
+temp repo (for import indexes). The mistral/ area holds recorded model replies
+for test_mistral.py and is skipped here.
 
 Run from the hub root: python3 -m unittest discover -s plugins/python/mistty-memory/tests
 """
@@ -135,7 +136,7 @@ def _make_test(path: Path):
     return test
 
 
-for _area in sorted(p.name for p in FIXTURES.iterdir() if p.is_dir() and p.name != "state"):
+for _area in sorted(p.name for p in FIXTURES.iterdir() if p.is_dir() and p.name not in ("state", "mistral")):
     for _fixture in sorted((FIXTURES / _area).glob("*.json")):
         setattr(MemoryFixtures, f"test_{_area}_{_fixture.stem}", _make_test(_fixture))
 

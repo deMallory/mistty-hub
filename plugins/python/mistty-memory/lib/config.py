@@ -1,9 +1,11 @@
 """Mistty memory config: <memory root>/config.json, fail-open to defaults.
 
-Only settings the Stage 1 soak reads live here. The file is a JSON object;
-unknown keys are ignored and a bad or missing file falls back to the defaults.
+Stage 1 reads capture_auto_write live; Stage 2 adds the Mistral client
+foundation keys. The file is a JSON object; unknown keys are ignored, a bad
+or missing file falls back to the defaults, and an invalid value falls back
+on its own key only.
 
-    {"capture_auto_write": true}
+    {"capture_auto_write": true, "mistral_model": "mistral-5-nano"}
 
 capture_auto_write defaults to true: the capture hook admits every scored
 candidate through Store.admit during the soak. Set it to false to keep the
@@ -13,33 +15,148 @@ legacy log-only behavior, where candidates wait for `accept`.
 from __future__ import annotations
 
 import json
+import math
+import os
 from pathlib import Path
 from typing import Any
 
 from memory_store import memory_root
 
 CONFIG_FILE = "config.json"
-DEFAULT_CONFIG: dict[str, Any] = {"capture_auto_write": True}
+MODEL_TASKS = ("triage", "capture", "dedup", "prose")
+DEFAULT_CONFIG: dict[str, Any] = {
+    "capture_auto_write": True,
+    "mistral_base_url": "https://api.eu.mistral.ai/v1",
+    "mistral_model": "mistral-5-nano",
+    "mistral_models": {
+        "triage": "mistral-5-nano",
+        "capture": "ministral-8b-latest",
+        "dedup": "ministral-8b-latest",
+        "prose": "shieldstral-1-0-3b",
+    },
+    "mistral_timeout_seconds": 15.0,
+    "mistral_max_tokens": 512,
+    "mistral_max_retries": 2,
+    "mistral_retry_backoff_seconds": 0.5,
+    "mistral_daily_budget_eur": 30.0,
+    "mistral_api_key": "",
+    "mistral_prices_eur": {
+        "mistral-5-nano": {"input": 0.105, "output": 0.3},
+        "ministral-3b-latest": {"input": 0.1, "output": 0.1},
+        "ministral-8b-latest": {"input": 0.15, "output": 0.15},
+        "mistral-5-flash": {"input": 0.21, "output": 0.6},
+        "shieldstral-1-0-3b": {"input": 0.1, "output": 0.1},
+    },
+}
+
+
+def _reject_constant(name: str) -> None:
+    """json.loads parse_constant hook: NaN and Infinity are not JSON."""
+    raise ValueError(f"invalid JSON constant: {name}")
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _integral(value: Any) -> int | None:
+    """An integer value; bool refused, an integral float folded to int."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+    return None
 
 
 def config_path(root: Path | None = None) -> Path:
     return (root or memory_root()) / CONFIG_FILE
 
 
-def load_config(root: Path | None = None) -> dict[str, Any]:
-    """The merged config: defaults plus valid boolean keys from config.json."""
+def _defaults() -> dict[str, Any]:
+    """A fresh copy of the defaults; the nested maps are copied too."""
     config = dict(DEFAULT_CONFIG)
+    config["mistral_models"] = dict(DEFAULT_CONFIG["mistral_models"])
+    config["mistral_prices_eur"] = {
+        name: dict(prices) for name, prices in DEFAULT_CONFIG["mistral_prices_eur"].items()
+    }
+    return config
+
+
+def load_config(root: Path | None = None) -> dict[str, Any]:
+    """The merged config: defaults plus each valid value from config.json."""
+    config = _defaults()
     try:
-        raw = json.loads(config_path(root).read_text(encoding="utf-8"))
+        raw = json.loads(config_path(root).read_text(encoding="utf-8"), parse_constant=_reject_constant)
     except (OSError, ValueError):
         return config
     if not isinstance(raw, dict):
         return config
-    for key in DEFAULT_CONFIG:
-        if isinstance(raw.get(key), bool):
-            config[key] = raw[key]
+    if isinstance(raw.get("capture_auto_write"), bool):
+        config["capture_auto_write"] = raw["capture_auto_write"]
+    for key in ("mistral_base_url", "mistral_model"):
+        value = raw.get(key)
+        if isinstance(value, str) and value:
+            config[key] = value
+    value = raw.get("mistral_api_key")
+    if isinstance(value, str):
+        config["mistral_api_key"] = value
+    value = raw.get("mistral_timeout_seconds")
+    if _is_number(value) and value > 0:
+        config["mistral_timeout_seconds"] = float(value)
+    value = _integral(raw.get("mistral_max_tokens"))
+    if value is not None and value >= 1:
+        config["mistral_max_tokens"] = value
+    value = _integral(raw.get("mistral_max_retries"))
+    if value is not None and value >= 0:
+        config["mistral_max_retries"] = value
+    for key in ("mistral_retry_backoff_seconds", "mistral_daily_budget_eur"):
+        value = raw.get(key)
+        if _is_number(value) and value >= 0:
+            config[key] = float(value)
+    models = raw.get("mistral_models")
+    if isinstance(models, dict):
+        for task in MODEL_TASKS:
+            value = models.get(task)
+            if isinstance(value, str) and value:
+                config["mistral_models"][task] = value
+    prices = raw.get("mistral_prices_eur")
+    if isinstance(prices, dict):
+        for name, entry in prices.items():
+            if not isinstance(name, str) or not isinstance(entry, dict):
+                continue
+            input_price, output_price = entry.get("input"), entry.get("output")
+            if (
+                _is_number(input_price)
+                and input_price >= 0
+                and _is_number(output_price)
+                and output_price >= 0
+            ):
+                config["mistral_prices_eur"][name] = {
+                    "input": float(input_price),
+                    "output": float(output_price),
+                }
     return config
 
 
 def capture_auto_write(root: Path | None = None) -> bool:
     return bool(load_config(root)["capture_auto_write"])
+
+
+def model_for(task: str, root: Path | None = None) -> str:
+    """The model configured for `task`, else the default mistral_model."""
+    config = load_config(root)
+    value = config["mistral_models"].get(task)
+    if isinstance(value, str) and value:
+        return value
+    return config["mistral_model"]
+
+
+def mistral_api_key(root: Path | None = None) -> str:
+    """The API key: MISTRAL_API_KEY when set, else the config key, else ""."""
+    env = os.environ.get("MISTRAL_API_KEY")
+    if env is not None and env.strip():
+        return env
+    configured = load_config(root)["mistral_api_key"]
+    return configured if configured else ""

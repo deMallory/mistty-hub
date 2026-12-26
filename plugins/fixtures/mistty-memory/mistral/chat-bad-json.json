@@ -1,0 +1,52 @@
+{
+  "request": {
+    "model": "mistral-5-nano",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Return JSON with the boolean field ok."
+      },
+      {
+        "role": "user",
+        "content": "ping"
+      }
+    ],
+    "temperature": 0,
+    "max_tokens": 512,
+    "response_format": {
+      "type": "json_object"
+    }
+  },
+  "response": {
+    "id": "cmpl_fixture_bad_json",
+    "object": "chat.completion",
+    "created": 1766774400,
+    "model": "mistral-5-nano",
+    "choices": [
+      {
+        "message": {
+          "role": "assistant",
+          "content": "not json"
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 11,
+      "completion_tokens": 3,
+      "total_tokens": 14
+    }
+  },
+  "schema": {
+    "type": "object",
+    "required": [
+      "ok"
+    ],
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      }
+    },
+    "additionalProperties": false
+  }
+}

@@ -85,7 +85,7 @@ class Isolated(unittest.TestCase):
 class ConfigRows(Isolated):
     def test_capture_auto_write_defaults_on_and_reads_false(self) -> None:
         self.assertTrue(config.capture_auto_write())
-        self.assertEqual(config.load_config(), {"capture_auto_write": True})
+        self.assertEqual(config.load_config(), config.DEFAULT_CONFIG)
         self.write_config({"capture_auto_write": False})
         self.assertFalse(config.capture_auto_write())
         self.write_config({"capture_auto_write": "no"})

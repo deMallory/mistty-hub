@@ -14,6 +14,15 @@ Events:
                 "count":3}
   rule_denial  {"event":"rule_denial","date":"...","repo":"...",
                 "session_id":"...","count":1,"rules":["rule/repo/subject"]}
+  model_call   {"event":"model_call","date":"...","repo":"...",
+                "session_id":"...","task":"triage","model":"mistral-5-nano",
+                "prompt_version":"v1","status":"ok","latency_ms":120,
+                "prompt_tokens":12,"completion_tokens":7,"cost_eur":3e-06,
+                "cache_hit":false,"attempts":1}
+                An error row has status "error", zero tokens and cost, and
+                carries "error":"<code>"; a cache hit has cache_hit true,
+                zero tokens, cost and attempts. Never prompt text, response
+                content or API keys.
 
 Label JSONL files for `eval` (blank lines and corrupt lines are skipped):
   capture labels    one row per judged candidate:
@@ -182,6 +191,46 @@ def record_rule_denial(
         "count": count,
         "rules": subjects,
     }
+    append_measure(row, root)
+
+
+def record_model_call(
+    cwd: Path,
+    session_id: Any,
+    *,
+    task: str,
+    model: str,
+    prompt_version: str,
+    status: str,
+    latency_ms: int,
+    prompt_tokens: int = 0,
+    completion_tokens: int = 0,
+    cost_eur: float = 0.0,
+    cache_hit: bool = False,
+    attempts: int = 0,
+    error: str | None = None,
+    root: Path | None = None,
+    at: str | None = None,
+) -> None:
+    """Log one model call: task, model, status, counts and cost, nothing else."""
+    row = {
+        "event": "model_call",
+        "date": at or today(),
+        "repo": repo_hash(cwd),
+        "session_id": _session_text(session_id),
+        "task": task,
+        "model": model,
+        "prompt_version": prompt_version,
+        "status": status,
+        "latency_ms": max(0, int(latency_ms)),
+        "prompt_tokens": max(0, int(prompt_tokens)),
+        "completion_tokens": max(0, int(completion_tokens)),
+        "cost_eur": cost_eur,
+        "cache_hit": bool(cache_hit),
+        "attempts": max(0, int(attempts)),
+    }
+    if status == "error" and isinstance(error, str) and error:
+        row["error"] = error
     append_measure(row, root)
 
 
