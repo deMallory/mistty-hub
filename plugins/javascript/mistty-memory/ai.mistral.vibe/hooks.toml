@@ -35,6 +35,8 @@ command = "node \"${PLUGIN_ROOT}/hooks/memory-capture.ts\""
 # or sends the final reply back on post_agent. match "*" covers every tool
 # and every agent, subagents included; the reply hook allows a subagent turn
 # itself, since a retry there would replace the report the parent receives.
+# Optional prose_judge "shadow" runs the Stage 3C prose rule judge on the
+# main-session reply and logs shadow.jsonl only.
 
 [[hooks]]
 name = "rule-check-call"
@@ -47,5 +49,5 @@ command = "node \"${PLUGIN_ROOT}/hooks/rule-check-call.ts\""
 name = "rule-check-reply"
 type = "post_agent"
 match = "*"
-timeout = 5
+timeout = 360
 command = "node \"${PLUGIN_ROOT}/hooks/rule-check-reply.ts\""

@@ -1,0 +1,19 @@
+{
+  "target": "cli",
+  "input": [
+    "--cwd",
+    "@REPO@",
+    "eval",
+    "--prose-labels",
+    "/vibe-home/labels/prose.jsonl",
+    "--json"
+  ],
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/shadow.jsonl": "{\"event\": \"shadow_prose\", \"at\": \"@TODAY@\", \"turn_id\": \"t1\", \"rule_key\": \"rule/repo/a\", \"rule_hash\": \"a\", \"rule_statement\": \"Rule.\", \"status\": \"ok\", \"violated\": true, \"how_to_apply\": \"Fix it.\", \"model\": \"shieldstral-1-0-3b\", \"prompt_version\": \"prose-judge-v1\", \"fallback\": false}\n{\"event\": \"shadow_prose\", \"at\": \"@TODAY@\", \"turn_id\": \"t2\", \"rule_key\": \"rule/repo/b\", \"rule_hash\": \"a\", \"rule_statement\": \"Rule.\", \"status\": \"ok\", \"violated\": false, \"how_to_apply\": \"\", \"model\": \"shieldstral-1-0-3b\", \"prompt_version\": \"prose-judge-v1\", \"fallback\": false}\n{\"event\": \"shadow_prose\", \"at\": \"@TODAY@\", \"turn_id\": \"t3\", \"rule_key\": \"rule/repo/c\", \"rule_hash\": \"a\", \"rule_statement\": \"Rule.\", \"status\": \"error\", \"violated\": null, \"how_to_apply\": \"\", \"model\": \"shieldstral-1-0-3b\", \"prompt_version\": \"prose-judge-v1\", \"fallback\": false}\n",
+    "labels/prose.jsonl": "{\"rule\": \"rule/repo/a\", \"turn_id\": \"t1\", \"violated\": false}\n{\"rule_key\": \"rule/repo/b\", \"turn_id\": \"t2\", \"violated\": false}\n{\"rule_key\": \"rule/repo/c\", \"turn_id\": \"t3\", \"violated\": true}\n{\"rule_key\": \"rule/repo/d\", \"turn_id\": \"t4\", \"violated\": true, \"how_to_apply\": \"Fix it.\"}\n"
+  },
+  "expect": {
+    "exit_code": 0,
+    "stdout": "{\n  \"duplicate_rate\": null,\n  \"capture_precision\": null,\n  \"capture_recall\": null,\n  \"shadow_capture_precision\": null,\n  \"shadow_capture_recall\": null,\n  \"dedup_judge_agreement\": null,\n  \"prose_judge_agreement\": 0.25,\n  \"rule_adherence\": null,\n  \"duplicates\": {\n    \"source\": \"candidates\",\n    \"total\": 0,\n    \"duplicates\": 0\n  },\n  \"capture\": {\n    \"true_positive\": 0,\n    \"false_positive\": 0,\n    \"false_negative\": 0,\n    \"true_negative\": 0\n  },\n  \"capture_shadow\": {\n    \"true_positive\": 0,\n    \"false_positive\": 0,\n    \"false_negative\": 0,\n    \"true_negative\": 0\n  },\n  \"dedup_judge\": {\n    \"total\": 0,\n    \"agreed\": 0,\n    \"false_supersedes\": 0\n  },\n  \"prose_judge\": {\n    \"total\": 4,\n    \"agreed\": 1,\n    \"false_blocks\": 1,\n    \"retries\": 1\n  },\n  \"rules\": {\n    \"total\": 0,\n    \"adhered\": 0,\n    \"violated\": 0\n  }\n}\n"
+  }
+}
