@@ -1,0 +1,11 @@
+{
+  "target": "session-start",
+  "input": {
+    "hook_event_name": "session_start",
+    "session_id": "s1"
+  },
+  "stage": {
+    "mistty-hub/memory/global/records.jsonl": "@state/record-rules-global.jsonl"
+  },
+  "expect": { "exit_code": 0, "reply": null }
+}

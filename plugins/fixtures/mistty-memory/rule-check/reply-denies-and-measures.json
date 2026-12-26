@@ -1,0 +1,23 @@
+{
+  "target": "rule-check-reply",
+  "input": {
+    "hook_event_name": "post_agent",
+    "session_id": "s1",
+    "parent_session_id": null,
+    "cwd": "@REPO@",
+    "response_text": "All done \u2014 now."
+  },
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/records.jsonl": "@state/record-check-reply.jsonl"
+  },
+  "expect": {
+    "exit_code": 0,
+    "reply": {
+      "decision": "deny",
+      "reason": "broke the rule 'no-emdash': Never use an em dash."
+    },
+    "files": {
+      "mistty-hub/memory/measures.jsonl": "{\"event\": \"rule_denial\", \"date\": \"@TODAY@\", \"repo\": \"@REPO_HASH@\", \"session_id\": \"s1\", \"count\": 1, \"rules\": [\"rule/repo/no-emdash\"]}\n"
+    }
+  }
+}

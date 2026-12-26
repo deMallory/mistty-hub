@@ -1,0 +1,24 @@
+{
+  "target": "cli",
+  "input": [
+    "--cwd",
+    "@REPO@",
+    "eval",
+    "--capture-labels",
+    "/vibe-home/labels/capture.jsonl",
+    "--duplicate-labels",
+    "/vibe-home/labels/duplicates.jsonl",
+    "--rule-labels",
+    "/vibe-home/labels/rules.jsonl"
+  ],
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/candidates.jsonl": "{\"id\": \"f312944a\", \"at\": \"@TODAY@\", \"turn_id\": \"t1\", \"score\": 2, \"signals\": [\"remember\", \"rule-shape:never\"], \"verdict\": \"new\", \"subject\": \"remember-6b0ab7c6\", \"statement\": \"Remember: token=[REDACTED] is the deploy key, never print it.\", \"action\": \"stored\"}\n",
+    "labels/capture.jsonl": "{\"id\": \"f312944a\", \"keep\": true}\n{\"statement\": \"Remember: token=[REDACTED] is the deploy key, never print it.\", \"keep\": true}\n{\"statement\": \"Remember: never captured here at all.\", \"keep\": true}\n{\"id\": \"f312944a\", \"keep\": false}\n",
+    "labels/duplicates.jsonl": "{\"id\": \"a\", \"duplicate\": true}\n{\"id\": \"b\", \"duplicate\": false}\n{\"id\": \"c\", \"duplicate\": false}\n{\"id\": \"d\", \"duplicate\": false}\n",
+    "labels/rules.jsonl": "{\"rule\": \"rule/repo/a\", \"adhered\": true}\n{\"rule\": \"rule/repo/b\", \"followed\": \"yes\"}\n{\"rule\": \"rule/repo/c\", \"adhered\": false}\n{\"rule\": \"rule/repo/d\", \"ok\": true}\n"
+  },
+  "expect": {
+    "exit_code": 0,
+    "stdout": "duplicate rate: 0.2500 (1/4, labels)\ncapture precision: 0.6667 (tp 2, fp 1)\ncapture recall: 0.6667 (tp 2, fn 1)\nrule adherence: 0.7500 (3/4)\n"
+  }
+}

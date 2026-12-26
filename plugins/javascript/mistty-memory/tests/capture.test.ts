@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -152,10 +152,19 @@ test('a corrupt line is skipped', () => {
 
 const PROMPT = 'Remember: never run the full suite, always run the targeted tests for each change and nothing else.';
 
+/** Writes config.json under the temp home to turn auto-write off. */
+const disableAutoWrite = (home: string): void => {
+  const folder = join(home, 'mistty-hub', 'memory');
+
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'config.json'), '{"capture_auto_write": false}', 'utf8');
+};
+
 test('end to end: hook, candidates, accept, accept again', () => {
   const side = tempHome();
 
   try {
+    disableAutoWrite(side.home);
     const run = hook(side.home, side.repo, side.root, PROMPT);
 
     assert.equal(run.status, 0);
@@ -189,11 +198,17 @@ test('a repeated turn is logged as a resighting, not proposed', () => {
 
   try {
     hook(side.home, side.repo, side.root, PROMPT);
-    cli(side.home, side.repo, 'accept', String(proposed(side.repo, side.rootPath)[0]?.id));
+    let records = Store.forScope('repo', side.repo, side.rootPath).current();
+
+    assert.equal(records.length, 1);
+    assert.equal(records[0]?.seen_count, 1);
     hook(side.home, side.repo, side.root, PROMPT, { turn_id: 't2' });
     const entries = readLog(side.repo, side.rootPath).filter(e => 't2' === e.turn_id);
 
     assert.deepStrictEqual(entries.map(e => e.verdict), [ RESIGHTING ]);
+    assert.deepStrictEqual(entries.map(e => e.action), [ 'resighted' ]);
+    records = Store.forScope('repo', side.repo, side.rootPath).current();
+    assert.equal(records[0]?.seen_count, 2);
     assert.ok(cli(side.home, side.repo, 'candidates').stdout.includes('no proposed candidates'));
   } finally {
     side.cleanup();

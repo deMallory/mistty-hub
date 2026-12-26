@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
+from measures import record_rule_denial  # noqa: E402
 from rule_check import breaking_reply, reason_for  # noqa: E402
 from vibe_hook import parent_session_id, project_dir, read_event, respond  # noqa: E402
 
@@ -66,6 +67,10 @@ def main() -> None:
         print(f"timeout: regex check exceeded {REGEX_TIMEOUT_SECONDS:g}s", file=sys.stderr)
         return
     if broken:
+        try:
+            record_rule_denial(cwd, event.get("session_id"), [str(r.get("key") or r.get("subject") or "?") for r in broken])
+        except Exception:  # noqa: BLE001 - a measure must never fail a turn
+            traceback.print_exc(file=sys.stderr)
         respond({"decision": "deny", "reason": reason_for(broken)})
 
 

@@ -1,0 +1,26 @@
+{
+  "target": "session-start",
+  "input": {
+    "hook_event_name": "session_start",
+    "session_id": "s1",
+    "parent_session_id": null,
+    "cwd": "@REPO@",
+    "source": "resume"
+  },
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/records.jsonl": "@state/record-rules-repo.jsonl",
+    "mistty-hub/memory/global/records.jsonl": "@state/record-rules-global.jsonl",
+    "mistty-hub/memory/sessions/s1.json": "@state/sent-rules-s1.json"
+  },
+  "expect": {
+    "exit_code": 0,
+    "reply": {
+      "hook_specific_output": {
+        "additional_context": "Rules from Mistty memory, most seen first:\n- Commit subjects stay one line in the imperative."
+      }
+    },
+    "files": {
+      "mistty-hub/memory/sessions/s1.json": "[\"4923aba312093068\", \"aadb59d49135181f\"]"
+    }
+  }
+}

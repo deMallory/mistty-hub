@@ -27,6 +27,10 @@ PLUGIN = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "mistty-memory"
 TARGETS = {
     "hook": PLUGIN / "hooks" / "memory_recall.py",
+    "session-start": PLUGIN / "hooks" / "memory_session_start.py",
+    "capture": PLUGIN / "hooks" / "memory_capture.py",
+    "rule-check-call": PLUGIN / "hooks" / "rule_check_call.py",
+    "rule-check-reply": PLUGIN / "hooks" / "rule_check_reply.py",
     "cli": PLUGIN / "bin" / "mistty-memory.py",
 }
 sys.path.insert(0, str(PLUGIN / "lib"))
@@ -107,7 +111,7 @@ class MemoryFixtures(unittest.TestCase):
                                   env=env, cwd=self.repo, check=False)
         expect = fixture["expect"]
         self.assertEqual(expect["exit_code"], done.returncode, f"{path.name}: stderr: {done.stderr}")
-        if fixture["target"] == "hook":
+        if fixture["target"] in ("hook", "session-start", "capture", "rule-check-call", "rule-check-reply"):
             reply = json.loads(done.stdout) if done.stdout.strip() else None
             self.assertEqual(expect.get("reply"), reply, path.name)
         else:

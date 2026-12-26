@@ -1,0 +1,26 @@
+{
+  "target": "session-start",
+  "input": {
+    "hook_event_name": "session_start",
+    "session_id": "s1",
+    "parent_session_id": null,
+    "cwd": "@REPO@",
+    "source": "startup"
+  },
+  "stage": {
+    "mistty-hub/memory/@REPO_HASH@/records.jsonl": "@state/record-rules-repo.jsonl",
+    "mistty-hub/memory/global/records.jsonl": "@state/record-rules-global.jsonl"
+  },
+  "expect": {
+    "exit_code": 0,
+    "reply": {
+      "hook_specific_output": {
+        "additional_context": "Rules from Mistty memory, most seen first:\n- Commit subjects stay one line in the imperative.\n- Run the targeted tests before the full suite.\n  How to apply: Use the test filter."
+      }
+    },
+    "files": {
+      "mistty-hub/memory/sessions/s1.json": "[\"4923aba312093068\", \"aadb59d49135181f\"]",
+      "mistty-hub/memory/measures.jsonl": "{\"event\": \"recall\", \"date\": \"@TODAY@\", \"repo\": \"@REPO_HASH@\", \"session_id\": \"s1\", \"count\": 2}\n"
+    }
+  }
+}

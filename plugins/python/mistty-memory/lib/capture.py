@@ -1,13 +1,13 @@
-"""The post-turn capture scorer and the candidates log. Stdlib only.
+"""The pre_agent capture scorer and the candidates log. Stdlib only.
 
-A post_agent hook scores the user's turn text for signals that a fact worth
+A pre_agent hook scores the user's turn text for signals that a fact worth
 keeping was stated: the word "remember", a correction verb, a rule shape, a
-quoted path or a URL. Each sentence that scores becomes a candidate, and every
-candidate runs the dedup ladder against the live records. Candidates append to
-`candidates.jsonl` next to the repo's store, never to the store itself, and old or
-over-cap lines are pruned when a candidate is appended. The
-user confirms one with the CLI's `accept`, which sends it through the same path
-as `add`, so the ladder still decides and duplicates never land.
+quoted path or a URL. Each sentence that scores becomes a candidate. With
+capture_auto_write on (the default), every candidate runs through Store.admit
+and may write the store; its action and verdict are logged in candidates.jsonl
+next to the repo's store. With capture_auto_write off, candidates only log and
+the user confirms one with the CLI's `accept`, which sends it through the same
+path as `add`. Old or over-cap log lines are pruned when a candidate is appended.
 """
 
 from __future__ import annotations
@@ -21,9 +21,16 @@ import re
 import tempfile
 from typing import Any
 
-from memory_store import CLOSED, SUPERSEDED, decide, directory_lock, make_record, memory_root, repo_hash, subject_for
+from memory_store import CLOSED, SUPERSEDED, Store, decide, directory_lock, make_record, memory_root, repo_hash, subject_for
 
 CANDIDATES_FILE = "candidates.jsonl"
+PROPOSED_ACTION = "proposed"
+ACTION_BY_VERDICT = {
+    "new": "stored",
+    "resighting": "resighted",
+    "contested": "contested",
+    "closed": "closed",
+}
 SENTENCE_CAP = 20
 MIN_SENTENCE_CHARS = 3
 CANDIDATE_MAX_AGE_DAYS = 30
@@ -134,8 +141,8 @@ def score_turn(text: str, live: list[dict[str, Any]], turn_id: str, *, at: str |
     return entries
 
 
-def candidates_path(cwd: Path) -> Path:
-    return memory_root() / repo_hash(cwd) / CANDIDATES_FILE
+def candidates_path(cwd: Path, root: Path | None = None) -> Path:
+    return (root or memory_root()) / repo_hash(cwd) / CANDIDATES_FILE
 
 
 def _write_atomic(path: Path, text: str) -> None:
@@ -180,16 +187,17 @@ def _prune_locked(path: Path) -> None:
         _write_atomic(path, text)
 
 
-def prune_log(cwd: Path) -> None:
+def prune_log(cwd: Path, root: Path | None = None) -> None:
     """Drop old, over-cap and corrupt candidate lines, keeping the log bounded."""
-    path = candidates_path(cwd)
+    path = candidates_path(cwd, root)
     with directory_lock(path.parent):
         _prune_locked(path)
 
 
-def append_log(cwd: Path, entries: list[dict[str, Any]]) -> None:
+def append_log(cwd: Path, entries: list[dict[str, Any]], root: Path | None = None) -> None:
     """Append lines to the candidates log, then prune it."""
-    path = candidates_path(cwd)
+    path = candidates_path(cwd, root)
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     with directory_lock(path.parent):
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         with open(fd, "a", encoding="utf-8") as handle:
@@ -198,9 +206,42 @@ def append_log(cwd: Path, entries: list[dict[str, Any]]) -> None:
         _prune_locked(path)
 
 
-def read_log(cwd: Path) -> list[dict[str, Any]]:
+def apply_candidates(
+    cwd: Path,
+    entries: list[dict[str, Any]],
+    *,
+    auto_write: bool = True,
+    root: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Admit each scored candidate through Store.admit when auto-write is on.
+
+    Every entry gets an `action`: stored, resighted, contested or closed when
+    auto-written, or proposed when only logged. Its `verdict` is the ladder's
+    actual verdict, not the stale preview from scoring.
+    """
+    if not auto_write:
+        for entry in entries:
+            entry["action"] = PROPOSED_ACTION
+        return entries
+    base = root or memory_root()
+    store = Store(base / repo_hash(cwd))
+    for entry in entries:
+        record = make_record(
+            type_="rule",
+            scope="repo",
+            subject=str(entry["subject"]),
+            statement=str(entry["statement"]),
+            origin="capture",
+        )
+        verdict, _ = store.admit(record)
+        entry["verdict"] = verdict
+        entry["action"] = ACTION_BY_VERDICT.get(verdict, verdict)
+    return entries
+
+
+def read_log(cwd: Path, root: Path | None = None) -> list[dict[str, Any]]:
     try:
-        lines = candidates_path(cwd).read_text(encoding="utf-8").split("\n")
+        lines = candidates_path(cwd, root).read_text(encoding="utf-8").split("\n")
     except OSError:
         return []
     out: list[dict[str, Any]] = []
@@ -216,35 +257,36 @@ def read_log(cwd: Path) -> list[dict[str, Any]]:
     return out
 
 
-def accepted_ids(cwd: Path) -> set[str]:
-    return {e["id"] for e in read_log(cwd) if e.get("event") == "accepted" and isinstance(e.get("id"), str)}
+def accepted_ids(cwd: Path, root: Path | None = None) -> set[str]:
+    return {e["id"] for e in read_log(cwd, root) if e.get("event") == "accepted" and isinstance(e.get("id"), str)}
 
 
 def _claimable(entry: dict[str, Any]) -> bool:
     return (
         entry.get("verdict") == "new"
+        and entry.get("action") in (None, PROPOSED_ACTION)
         and isinstance(entry.get("id"), str)
         and isinstance(entry.get("statement"), str)
         and isinstance(entry.get("subject"), str)
     )
 
 
-def proposed(cwd: Path) -> list[dict[str, Any]]:
+def proposed(cwd: Path, root: Path | None = None) -> list[dict[str, Any]]:
     """The NEW candidates no accept line has claimed yet."""
-    taken = accepted_ids(cwd)
-    return [e for e in read_log(cwd) if _claimable(e) and e["id"] not in taken]
+    taken = accepted_ids(cwd, root)
+    return [e for e in read_log(cwd, root) if _claimable(e) and e["id"] not in taken]
 
 
-def find_candidate(cwd: Path, ref: str) -> dict[str, Any] | None:
+def find_candidate(cwd: Path, ref: str, root: Path | None = None) -> dict[str, Any] | None:
     """The unclaimed NEW candidate with exactly this id."""
     if not isinstance(ref, str) or not ref:
         return None
-    taken = accepted_ids(cwd)
-    for entry in read_log(cwd):
+    taken = accepted_ids(cwd, root)
+    for entry in read_log(cwd, root):
         if _claimable(entry) and entry["id"] == ref and entry["id"] not in taken:
             return entry
     return None
 
 
-def mark_accepted(cwd: Path, entry_id: str, verdict: str, *, at: str | None = None) -> None:
-    append_log(cwd, [{"event": "accepted", "id": entry_id, "verdict": verdict, "at": at or today()}])
+def mark_accepted(cwd: Path, entry_id: str, verdict: str, *, at: str | None = None, root: Path | None = None) -> None:
+    append_log(cwd, [{"event": "accepted", "id": entry_id, "verdict": verdict, "at": at or today()}], root)

@@ -11,12 +11,8 @@ A broken recall must never block a turn: every error exits 0 with no output.
 
 from __future__ import annotations
 
-from contextlib import suppress
-import json
 from pathlib import Path
-import re
 import sys
-import time
 import traceback
 
 # Vibe digests the installed folder; a __pycache__ written into it breaks the pin.
@@ -25,42 +21,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_shared"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
-from memory_store import SESSIONS_DIR, Store, memory_root, recall_text  # noqa: E402
+from measures import record_recall  # noqa: E402
+from memory_store import Store, recall_text  # noqa: E402
+from session_recall import load_sent, save_sent, sent_path  # noqa: E402
 from vibe_hook import parent_session_id, project_dir, read_event, respond  # noqa: E402
-
-_SAFE = re.compile(r"[^A-Za-z0-9_.-]")
-
-
-def sent_path(session_id: str) -> Path:
-    return memory_root() / SESSIONS_DIR / f"{_SAFE.sub('_', session_id)}.json"
-
-
-def load_sent(path: Path) -> set[str]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return set()
-    return {h for h in data if isinstance(h, str)} if isinstance(data, list) else set()
-
-
-def save_sent(path: Path, hashes: set[str]) -> None:
-    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(sorted(hashes)), encoding="utf-8")
-    tmp.replace(path)
-    prune_stale(path.parent, path)
-
-
-STALE_SECONDS = 30 * 24 * 3600
-
-
-def prune_stale(folder: Path, keep: Path) -> None:
-    """One file per session would grow forever: drop those untouched for 30 days."""
-    cutoff = time.time() - STALE_SECONDS
-    for old in folder.glob("*.json"):
-        with suppress(OSError):
-            if old != keep and old.stat().st_mtime < cutoff:
-                old.unlink()
 
 
 def main() -> None:
@@ -80,6 +44,10 @@ def main() -> None:
         return
     if path:
         save_sent(path, sent | set(hashes))
+    try:
+        record_recall(cwd, event.get("session_id"), len(hashes))
+    except Exception:  # noqa: BLE001 - a measure must never fail a turn
+        traceback.print_exc(file=sys.stderr)
     respond({"hook_specific_output": {"additional_context": text}})
 
 

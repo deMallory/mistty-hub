@@ -11,21 +11,28 @@
  *     node bin/mistty-memory.ts [--cwd <folder>] import <index.md> [--type rule] [--scope repo|global] [--apply]
  *     node bin/mistty-memory.ts [--cwd <folder>] candidates
  *     node bin/mistty-memory.ts [--cwd <folder>] accept <id> [--type rule]
+ *     node bin/mistty-memory.ts [--cwd <folder>] report [--json]
+ *     node bin/mistty-memory.ts [--cwd <folder>] eval [--capture-labels FILE] \
+ *         [--duplicate-labels FILE] [--rule-labels FILE] [--json]
  *
  * The repo is the one holding the working directory, or --cwd. A forgotten
  * record is closed with no successor, and the same key or statement is refused
  * on a later add. Import reads one record per top-level `- ` line of a markdown
  * index and only prints what it would do until --apply is given. Candidates
  * lists what the capture hook logged and accept never wrote; accept sends one
- * candidate through the add path, so the dedup ladder still decides. A rule
- * that carries a check is enforced, not just recalled: the rule-check hooks
- * deny a matching tool call or send the matching reply back.
+ * legacy candidate through the add path, so the dedup ladder still decides.
+ * Report shows store counts plus capture, recall and rule-denial measures.
+ * Eval computes duplicate rate, capture precision/recall and rule adherence
+ * from label JSONL files (formats in lib/measures.ts). A rule that carries a
+ * check is enforced, not just recalled: the rule-check hooks deny a matching
+ * tool call or send the matching reply back.
  */
 
 import fs from 'node:fs';
 import { pyJson } from '../_shared/py-json.ts';
 import { CLOSED, CONTESTED, RESIGHTING, SCOPES } from '../constants/record.ts';
 import { findCandidate, markAccepted, proposed } from '../lib/capture.ts';
+import { buildReport, evaluate, formatEval, formatReport, reportJson } from '../lib/measures.ts';
 import {
   RecordError,
   Store,
@@ -38,7 +45,7 @@ import {
 import type { MemoryRecord } from '../types/record.ts';
 
 /** The usage line, the way argparse prints it. */
-const USAGE = 'usage: mistty-memory [-h] [--cwd CWD] {add,list,forget,import,candidates,accept} ...';
+const USAGE = 'usage: mistty-memory [-h] [--cwd CWD] {add,list,forget,import,candidates,accept,report,eval} ...';
 
 /** The column widths of the list rows, the way the f-string pads them. */
 const STATUS_WIDTH = 10;
@@ -380,6 +387,56 @@ const runImport = (args: Args, root: string): number => {
   return 0;
 };
 
+/** The first string flag present under any of its aliases. */
+const flagString = (args: Args, names: string[]): string | null => {
+  for (const name of names) {
+    const value = args.flags[name];
+
+    if ('string' === typeof value && '' !== value) {
+      return value;
+    }
+  }
+
+  return null;
+};
+
+/** report: store counts and capture, recall and rule-denial measures. */
+const runReport = (args: Args, root: string): number => {
+  const report = buildReport(args.cwd, root);
+
+  if (args.flags.json) {
+    process.stdout.write(`${reportJson(report)}\n`);
+  } else {
+    process.stdout.write(formatReport(report));
+  }
+
+  return 0;
+};
+
+/** eval: duplicate rate, capture precision/recall and rule adherence from labels. */
+const runEval = (args: Args, root: string): number => {
+  const captureLabels = flagString(args, [ 'capture-labels', 'captures', 'capture' ]);
+  const duplicateLabels = flagString(args, [ 'duplicate-labels', 'duplicates', 'duplicate' ]);
+  const ruleLabels = flagString(args, [ 'rule-labels', 'rules', 'rule' ]);
+  let result: ReturnType<typeof evaluate>;
+
+  try {
+    result = evaluate(args.cwd, root, { capture: captureLabels, duplicates: duplicateLabels, rules: ruleLabels });
+  } catch (error) {
+    process.stderr.write(`refused: ${error instanceof Error ? error.message : String(error)}\n`);
+
+    return 2;
+  }
+
+  if (args.flags.json) {
+    process.stdout.write(`${reportJson(result)}\n`);
+  } else {
+    process.stdout.write(formatEval(result));
+  }
+
+  return 0;
+};
+
 /** Whether the add command misses a required flag or carries two check flags. */
 const addIncomplete = (args: Args): boolean =>
   undefined === args.flags.type || undefined === args.flags.subject || undefined === args.flags.statement || 1 < checkFlagCount(args);
@@ -431,6 +488,10 @@ const main = (argv: string[]): number => {
     return runCandidates(args, root);
   case 'accept':
     return runAccept(args, root);
+  case 'report':
+    return runReport(args, root);
+  case 'eval':
+    return runEval(args, root);
   case 'forget':
     return runForget(args, root);
   default:
