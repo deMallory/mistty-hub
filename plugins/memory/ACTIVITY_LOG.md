@@ -3,6 +3,29 @@
 Append newest first. One entry per meaningful action, with date, branch/commit when known,
 proof and Linear reference.
 
+## 2026-12-26 (Stage 2 Mistral foundation)
+
+- Branch `feat/memory-stage2`, implementation commit `48c97c6`: both twins gain the
+  Stage 2 Mistral client foundation. Config keys cover model ids, EU endpoint
+  `https://api.eu.mistral.ai/v1` default, timeout, max tokens, retries, daily 30 EUR budget,
+  prices and optional `mistral_api_key`; key resolution checks `MISTRAL_API_KEY` then config
+  only. New `lib/mistral.py` and `lib/mistral.ts` use stdlib/fetch, strict local JSON Schema,
+  retries on timeout/network/408/429/5xx, content-hash cache under `cache/mistral/` (0700/0600,
+  atomic replace), daily budget cap, fail-open logging, and secret-free `model_call` rows in
+  `measures.jsonl`. Recorded fixtures are under `plugins/fixtures/mistty-memory/mistral/`; both
+  twins have no-network unit tests and an opt-in live smoke test skipped unless
+  `MISTTY_MEMORY_LIVE_MISTRAL=1` and `MISTRAL_API_KEY` are set. No hook calls a model yet.
+- Docs updated in both twin READMEs, `EXAMPLES.md`, `PORT.md` and `plugins/pages/mistty-memory.md`.
+- Headless Mistty workers on `mistral-5-flash --thinking max` created the fixtures and initial
+  twin slices. The orchestrator finished W2's checks after its turn limit, fixed both fixture
+  runners to skip the recorded `mistral/` area, aligned JS `minLength`/`maxLength` to code points,
+  and fixed the TypeScript error and ESLint spacing errors.
+- Verification on commit `48c97c6`: `python3 scripts/build.py` checked 30 plugins, no problems;
+  Python memory suite 192 tests OK (1 opt-in live smoke skipped); all 15 Python plugin suites OK;
+  Node memory suite 160 tests, 159 pass, 1 skipped; all Node plugin suites 597 tests, 596 pass,
+  1 skipped; `npx tsc --noEmit` clean; `npm run lint` 0 errors (43 warnings, 13 new in
+  `lib/mistral.ts` magic numbers). The live smoke test was not run (no key in the test env).
+
 ## 2026-12-26 (Stage 1 merge, wiring and live baseline)
 
 - Merged Stage 1 branches `room/session-recall-zxwr` (ba192a4) and `room/capture-measures-6zfp`
