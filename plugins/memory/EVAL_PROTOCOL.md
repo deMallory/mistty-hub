@@ -9,7 +9,7 @@ Label files are JSONL, one object per line. Blank and corrupt lines are skipped.
 - Capture labels: `{"id": "<candidate id>", "keep": true|false}` or `{"statement": "...", "keep": true|false}`. `keep` aliases: `capture`, `worthy`, `expected`, `positive`, `label`.
 - Duplicate labels: `{"id": "...", "duplicate": true|false}`.
 - Rule labels: `{"rule": "rule/repo/subject", "adhered": true|false}`. `adhered` aliases: `followed`, `complied`, `ok`, `pass`, `label`.
-- Residue labels (3B): pair id, left and right statements, and confirmed verdict from `same | different | contradicts | unsure`.
+- Residue labels (3B): `{"pair_id": "hex16", "verdict": "same|different|contradicts|unsure"}` or `{"left": "...", "right": "...", "verdict": "..."}`. Matching uses `pair_id` first, else order-independent normalized redacted statements. A predicted `contradicts` against a confirmed non-`contradicts` verdict counts as a false supersede.
 - Prose labels (3C): rule key, turn id, and confirmed `violated` boolean plus expected `how_to_apply` when violated.
 - Label provenance: Claude may propose labels. David validates them. Proposed and final labels are kept separately; only final labels count in a gate.
 
@@ -20,7 +20,9 @@ Label files are JSONL, one object per line. Blank and corrupt lines are skipped.
 - Precision = true positives / (true positives + false positives). Recall = true positives / (true positives + false negatives). Rates are rounded to four decimals as in `measures.py/.ts`.
 - Duplicate rate = duplicate rows / labelled rows. Without duplicate labels, use the share of capture candidates whose verdict is resighting, contested or closed.
 - Rule adherence = adhered rows / labelled rows.
-- Residue and prose judge agreement = matching confirmed verdicts / confirmed pairs. False supersedes are counted separately for 3B. False blocks and retries are counted separately for 3C.
+- Residue judge agreement = matching shadow verdicts (event `shadow_dedup`, status `ok`) / confirmed residue labels. False supersedes are counted separately for 3B.
+- Prose judge agreement = matching confirmed verdicts / confirmed prose labels. False blocks and retries are counted separately for 3C.
+- `eval` output adds `shadow_capture_precision`, `shadow_capture_recall` and `dedup_judge_agreement`; counts live under `capture_shadow` and `dedup_judge` (`total`, `agreed`, `false_supersedes`).
 
 ## Gate rules
 

@@ -20,6 +20,6 @@
   },
   "expect": {
     "exit_code": 0,
-    "stdout": "duplicate rate: 0.2500 (1/4, labels)\ncapture precision: 0.6667 (tp 2, fp 1)\ncapture recall: 0.6667 (tp 2, fn 1)\nshadow capture precision: 1.0000 (tp 1, fp 0)\nshadow capture recall: 0.3333 (tp 1, fn 2)\nrule adherence: 0.7500 (3/4)\n"
+    "stdout": "duplicate rate: 0.2500 (1/4, labels)\ncapture precision: 0.6667 (tp 2, fp 1)\ncapture recall: 0.6667 (tp 2, fn 1)\nshadow capture precision: 1.0000 (tp 1, fp 0)\nshadow capture recall: 0.3333 (tp 1, fn 2)\ndedup judge agreement: n/a (agreed 0/0)\ndedup judge false supersedes: 0\nrule adherence: 0.7500 (3/4)\n"
   }
 }

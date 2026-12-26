@@ -13,7 +13,7 @@
  *     node bin/mistty-memory.ts [--cwd <folder>] accept <id> [--type rule]
  *     node bin/mistty-memory.ts [--cwd <folder>] report [--json]
  *     node bin/mistty-memory.ts [--cwd <folder>] eval [--capture-labels FILE] \
- *         [--duplicate-labels FILE] [--rule-labels FILE] [--json]
+ *         [--duplicate-labels FILE] [--rule-labels FILE] [--dedup-labels FILE] [--json]
  *
  * The repo is the one holding the working directory, or --cwd. A forgotten
  * record is closed with no successor, and the same key or statement is refused
@@ -22,8 +22,8 @@
  * lists what the capture hook logged and accept never wrote; accept sends one
  * legacy candidate through the add path, so the dedup ladder still decides.
  * Report shows store counts plus capture, recall and rule-denial measures.
- * Eval computes duplicate rate, capture precision/recall and rule adherence
- * from label JSONL files (formats in lib/measures.ts). A rule that carries a
+ * Eval computes duplicate rate, capture precision/recall, dedup judge agreement
+ * and rule adherence from label JSONL files (formats in lib/measures.ts). A rule that carries a
  * check is enforced, not just recalled: the rule-check hooks deny a matching
  * tool call or send the matching reply back.
  */
@@ -418,10 +418,16 @@ const runEval = (args: Args, root: string): number => {
   const captureLabels = flagString(args, [ 'capture-labels', 'captures', 'capture' ]);
   const duplicateLabels = flagString(args, [ 'duplicate-labels', 'duplicates', 'duplicate' ]);
   const ruleLabels = flagString(args, [ 'rule-labels', 'rules', 'rule' ]);
+  const dedupLabels = flagString(args, [ 'dedup-labels', 'dedup', 'residue-labels' ]);
   let result: ReturnType<typeof evaluate>;
 
   try {
-    result = evaluate(args.cwd, root, { capture: captureLabels, duplicates: duplicateLabels, rules: ruleLabels });
+    result = evaluate(args.cwd, root, {
+      capture: captureLabels,
+      duplicates: duplicateLabels,
+      rules: ruleLabels,
+      dedup: dedupLabels,
+    });
   } catch (error) {
     process.stderr.write(`refused: ${error instanceof Error ? error.message : String(error)}\n`);
 

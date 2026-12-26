@@ -8,10 +8,10 @@
  * candidate through Store.admit during the soak. Set it to false to keep the
  * legacy log-only behavior, where candidates wait for `accept`.
  *
- * Stage 2 adds the Mistral client settings. Stage 3 adds capture_classifier:
- * "off" (default) or "shadow". A missing file, bad JSON or a non-object falls
- * back to the defaults, and an invalid typed value falls back on its own while
- * the valid keys still apply. Unknown keys are ignored.
+ * Stage 2 adds the Mistral client settings. Stage 3 adds capture_classifier
+ * and dedup_judge: "off" (default) or "shadow". A missing file, bad JSON or a
+ * non-object falls back to the defaults, and an invalid typed value falls back
+ * on its own while the valid keys still apply. Unknown keys are ignored.
  */
 
 import fs from 'node:fs';
@@ -26,6 +26,9 @@ const MODEL_TASKS = [ 'triage', 'capture', 'dedup', 'prose' ] as const;
 /** The capture classifier modes accepted in config.json. */
 const CAPTURE_CLASSIFIER_MODES = new Set([ 'off', 'shadow' ]);
 
+/** The dedup judge modes accepted in config.json. */
+const DEDUP_JUDGE_MODES = new Set([ 'off', 'shadow' ]);
+
 /** One model price, in euro per token. */
 export interface ModelPrice {
   input: number;
@@ -36,6 +39,7 @@ export interface ModelPrice {
 export interface MemoryConfig {
   capture_auto_write: boolean;
   capture_classifier: string;
+  dedup_judge: string;
   mistral_base_url: string;
   mistral_model: string;
   mistral_models: Record<string, string>;
@@ -52,6 +56,7 @@ export interface MemoryConfig {
 export const DEFAULT_CONFIG: MemoryConfig = {
   capture_auto_write: true,
   capture_classifier: 'off',
+  dedup_judge: 'off',
   mistral_base_url: 'https://api.eu.mistral.ai/v1',
   mistral_model: 'mistral-5-nano',
   mistral_models: {
@@ -123,6 +128,10 @@ export const loadConfig = (root: string): MemoryConfig => {
     config.capture_classifier = raw.capture_classifier;
   }
 
+  if ('string' === typeof raw.dedup_judge && DEDUP_JUDGE_MODES.has(raw.dedup_judge)) {
+    config.dedup_judge = raw.dedup_judge;
+  }
+
   if (isNonEmptyString(raw.mistral_base_url)) {
     config.mistral_base_url = raw.mistral_base_url;
   }
@@ -187,6 +196,9 @@ export const captureAutoWrite = (root: string): boolean => loadConfig(root).capt
 
 /** The capture classifier mode: "off" or "shadow". */
 export const captureClassifier = (root: string): string => loadConfig(root).capture_classifier;
+
+/** The dedup judge mode: "off" or "shadow". */
+export const dedupJudge = (root: string): string => loadConfig(root).dedup_judge;
 
 /** The model for one task: the task's mapped model, else the default model. */
 export const modelFor = (task: string, root: string): string => {

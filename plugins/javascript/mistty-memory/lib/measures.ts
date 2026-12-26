@@ -40,9 +40,10 @@
  *                     rule_adherence = adhered rows / labelled rows.
  *
  * Eval JSON has duplicate_rate, capture_precision, capture_recall,
- * shadow_capture_precision, shadow_capture_recall and rule_adherence (null when
- * a denominator is zero) plus the raw counts. Shadow capture scores the Stage
- * 3A shadow log against the same capture labels.
+ * shadow_capture_precision, shadow_capture_recall, dedup_judge_agreement and
+ * rule_adherence (null when a denominator is zero) plus the raw counts. Shadow
+ * capture scores the Stage 3A shadow log against the same capture labels; dedup
+ * judge agreement scores Stage 3B shadow_dedup entries against residue labels.
  */
 
 import fs from 'node:fs';
@@ -61,6 +62,8 @@ const RATE_SCALE = 10000;
 const FILE_MODE = 0o600;
 const HALF = 0.5;
 const DECIMALS = 4;
+const RESIDUE_EVENT = 'shadow_dedup';
+const RESIDUE_VERDICTS = new Set([ 'same', 'different', 'contradicts', 'unsure' ]);
 const CAPTURE_BOOL_KEYS = [ 'keep', 'capture', 'worthy', 'expected', 'positive', 'label' ] as const;
 const RULE_BOOL_KEYS = [ 'adhered', 'followed', 'complied', 'ok', 'pass', 'label' ] as const;
 const TRUE_WORDS = new Set([ 'true', 'yes', '1', 'keep', 'positive', 'good', 'adhered', 'followed', 'pass' ]);
@@ -626,6 +629,77 @@ const evalCaptureShadow = (cwd: string, root: string, labels: string | null): Ro
   };
 };
 
+/** Order-independent normalized statement key for residue label matching. */
+const residueStatementKey = (left: string, right: string): string =>
+  [ normalize(redact(left)), normalize(redact(right)) ].sort().join('\n');
+
+/** Stage 3B shadow verdicts against confirmed residue labels. */
+const evalDedupShadow = (cwd: string, root: string, labels: string | null): Row => {
+  let total = 0;
+  let agreed = 0;
+  let falseSupersedes = 0;
+
+  if (null !== labels) {
+    const byPair = new Map<string, string>();
+    const byStatement = new Map<string, string>();
+
+    for (const entry of readShadow(cwd, root)) {
+      if (RESIDUE_EVENT !== entry.event || 'ok' !== entry.status) {
+        continue;
+      }
+
+      const verdict = entry.verdict;
+
+      if ('string' !== typeof verdict || !RESIDUE_VERDICTS.has(verdict)) {
+        continue;
+      }
+
+      if ('string' === typeof entry.pair_id) {
+        byPair.set(entry.pair_id, verdict);
+      }
+
+      if ('string' === typeof entry.candidate_statement && 'string' === typeof entry.record_statement) {
+        byStatement.set(residueStatementKey(entry.candidate_statement, entry.record_statement), verdict);
+      }
+    }
+
+    for (const row of readJsonl(labels)) {
+      const rawVerdict = row.verdict;
+
+      if ('string' !== typeof rawVerdict) {
+        continue;
+      }
+
+      const actual = rawVerdict.trim().toLowerCase();
+
+      if (!RESIDUE_VERDICTS.has(actual)) {
+        continue;
+      }
+
+      let prediction: string | undefined;
+
+      if ('string' === typeof row.pair_id) {
+        prediction = byPair.get(row.pair_id);
+      }
+
+      if (undefined === prediction) {
+        const left = row.left ?? row.left_statement ?? row.candidate_statement;
+        const right = row.right ?? row.right_statement ?? row.record_statement;
+
+        if ('string' === typeof left && 'string' === typeof right) {
+          prediction = byStatement.get(residueStatementKey(left, right));
+        }
+      }
+
+      total += 1;
+      agreed += prediction === actual ? 1 : 0;
+      falseSupersedes += 'contradicts' === prediction && 'contradicts' !== actual ? 1 : 0;
+    }
+  }
+
+  return { total, agreed, false_supersedes: falseSupersedes, agreement: ratio(agreed, total) };
+};
+
 /** Duplicate rate from labels, or from the capture log when no labels are given. */
 const evalDuplicates = (cwd: string, root: string, labels: string | null): Row => {
   let total = 0;
@@ -685,11 +759,12 @@ const evalRules = (labels: string | null): Row => {
 export const evaluate = (
   cwd: string,
   root: string,
-  labels: { capture?: string | null; duplicates?: string | null; rules?: string | null } = {},
+  labels: { capture?: string | null; duplicates?: string | null; rules?: string | null; dedup?: string | null } = {},
 ): Row => {
   const duplicateResult = evalDuplicates(cwd, root, labels.duplicates ?? null);
   const capture = evalCapture(cwd, root, labels.capture ?? null);
   const shadowCapture = evalCaptureShadow(cwd, root, labels.capture ?? null);
+  const dedup = evalDedupShadow(cwd, root, labels.dedup ?? null);
   const rules = evalRules(labels.rules ?? null);
 
   return {
@@ -698,6 +773,7 @@ export const evaluate = (
     capture_recall: capture.recall,
     shadow_capture_precision: shadowCapture.precision,
     shadow_capture_recall: shadowCapture.recall,
+    dedup_judge_agreement: dedup.agreement,
     rule_adherence: rules.rate,
     duplicates: {
       source: duplicateResult.source,
@@ -716,6 +792,11 @@ export const evaluate = (
       false_negative: shadowCapture.false_negative,
       true_negative: shadowCapture.true_negative,
     },
+    dedup_judge: {
+      total: dedup.total,
+      agreed: dedup.agreed,
+      false_supersedes: dedup.false_supersedes,
+    },
     rules: { total: rules.total, adhered: rules.adhered, violated: rules.violated },
   };
 };
@@ -730,6 +811,7 @@ export const formatEval = (result: Row): string => {
   const duplicates = result.duplicates as Row;
   const capture = result.capture as Row;
   const captureShadow = result.capture_shadow as Row;
+  const dedup = result.dedup_judge as Row;
   const rules = result.rules as Row;
   const lines = [
     `duplicate rate: ${rateText(result.duplicate_rate)} `
@@ -742,6 +824,9 @@ export const formatEval = (result: Row): string => {
     + `(tp ${String(captureShadow.true_positive)}, fp ${String(captureShadow.false_positive)})`,
     `shadow capture recall: ${rateText(result.shadow_capture_recall)} `
     + `(tp ${String(captureShadow.true_positive)}, fn ${String(captureShadow.false_negative)})`,
+    `dedup judge agreement: ${rateText(result.dedup_judge_agreement)} `
+    + `(agreed ${String(dedup.agreed)}/${String(dedup.total)})`,
+    `dedup judge false supersedes: ${String(dedup.false_supersedes)}`,
     `rule adherence: ${rateText(result.rule_adherence)} `
     + `(${String(rules.adhered)}/${String(rules.total)})`,
   ];

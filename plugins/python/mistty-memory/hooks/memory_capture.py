@@ -27,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
 from capture import append_log, apply_candidates, score_turn  # noqa: E402
 from capture_classifier import capture_shadow  # noqa: E402
-from config import capture_auto_write, capture_classifier  # noqa: E402
+from config import capture_auto_write, capture_classifier, dedup_judge  # noqa: E402
+from dedup_judge import dedup_shadow  # noqa: E402
 from measures import record_capture  # noqa: E402
 from memory_store import Store  # noqa: E402
 from vibe_hook import parent_session_id, project_dir, read_event  # noqa: E402
@@ -52,7 +53,15 @@ def main() -> None:
         append_log(cwd, entries)
         record_capture(cwd, event.get("session_id"), entries, auto_write=auto_write)
     if capture_classifier() == "shadow":
-        capture_shadow(cwd, event.get("session_id"), prompt, turn_id)
+        try:
+            capture_shadow(cwd, event.get("session_id"), prompt, turn_id)
+        except Exception:  # noqa: BLE001 - a shadow pass must never fail a turn
+            traceback.print_exc(file=sys.stderr)
+    if dedup_judge() == "shadow":
+        try:
+            dedup_shadow(cwd, event.get("session_id"), entries, live, turn_id)
+        except Exception:  # noqa: BLE001 - a shadow pass must never fail a turn
+            traceback.print_exc(file=sys.stderr)
 
 
 if __name__ == "__main__":

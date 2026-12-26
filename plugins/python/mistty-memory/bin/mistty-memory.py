@@ -10,7 +10,7 @@
     python3 bin/mistty-memory.py accept <id> [--type rule]
     python3 bin/mistty-memory.py report [--json]
     python3 bin/mistty-memory.py eval [--capture-labels FILE] [--duplicate-labels FILE] \
-        [--rule-labels FILE] [--json]
+        [--rule-labels FILE] [--dedup-labels FILE] [--json]
 
 The repo is the one holding the working directory, or --cwd. A forgotten
 record is closed with no successor, and the same key or statement is refused
@@ -19,8 +19,8 @@ index and only prints what it would do until --apply is given. Candidates
 lists what the capture hook logged and accept never wrote; accept sends one
 legacy candidate through the add path, so the dedup ladder still decides.
 Report shows store counts plus capture, recall and rule-denial measures.
-Eval computes duplicate rate, capture precision/recall and rule adherence from
-label JSONL files (formats in lib/measures.py). A rule that carries a check is
+Eval computes duplicate rate, capture precision/recall, dedup judge agreement
+and rule adherence from label JSONL files (formats in lib/measures.py). A rule that carries a check is
 enforced, not just recalled: the rule-check hooks deny a matching tool call or
 send the matching reply back.
 """
@@ -85,10 +85,11 @@ def parser() -> argparse.ArgumentParser:
     accept.add_argument("--type", default="rule", choices=TYPES)
     report = commands.add_parser("report", help="store counts and capture, recall and rule-denial measures")
     report.add_argument("--json", action="store_true")
-    evaluation = commands.add_parser("eval", help="duplicate rate, capture precision/recall and rule adherence")
+    evaluation = commands.add_parser("eval", help="duplicate rate, capture precision/recall, judge agreement and rule adherence")
     evaluation.add_argument("--capture-labels", "--captures", "--capture", dest="capture_labels", type=Path)
     evaluation.add_argument("--duplicate-labels", "--duplicates", "--duplicate", dest="duplicate_labels", type=Path)
     evaluation.add_argument("--rule-labels", "--rules", "--rule", dest="rule_labels", type=Path)
+    evaluation.add_argument("--dedup-labels", "--dedup", "--residue-labels", dest="dedup_labels", type=Path)
     evaluation.add_argument("--json", action="store_true")
     return root
 
@@ -247,6 +248,7 @@ def run_eval(args: argparse.Namespace) -> int:
             capture_labels=args.capture_labels,
             duplicate_labels=args.duplicate_labels,
             rule_labels=args.rule_labels,
+            dedup_labels=args.dedup_labels,
         )
     except ValueError as error:
         print(f"refused: {error}", file=sys.stderr)
