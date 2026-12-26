@@ -1,0 +1,5 @@
+{
+  "target": "session-start",
+  "stdin": "not json",
+  "expect": { "exit_code": 0, "reply": null }
+}
