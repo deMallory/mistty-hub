@@ -3,6 +3,12 @@
 Append newest first. One entry per meaningful action, with date, branch/commit when known,
 proof and Linear reference.
 
+## 2026-12-26 (project ledger)
+
+- Split the memory plan into a tracked project ledger under `plugins/memory/`: `README.md` (index and current state), `PLAN.md` (goal, decisions, roadmap, pipeline), per-stage specs and records `STAGE1.md`, `STAGE2.md`, `STAGE3.md`, `STAGE4.md`, and `EVAL_PROTOCOL.md`.
+- `STAGE3.md` now records all four phases: 3A capture classifier shadow mode, 3B dedup residue judge, 3C prose rule judge and 3D curator, with config keys, schemas, shadow logs, eval rules and gates.
+- Next: start Stage 3 with phase 3A.
+
 ## 2026-12-26 (Stage 2 Mistral foundation)
 
 - Branch `feat/memory-stage2`, implementation commit `48c97c6`: both twins gain the
