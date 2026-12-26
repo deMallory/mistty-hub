@@ -8,7 +8,9 @@
  * capture_auto_write on (the default) each candidate goes through Store.admit
  * and is logged with its action and verdict; with it off candidates wait for the
  * CLI's accept, which still works for legacy candidates. A summary measure event
- * is appended to measures.jsonl, never the prompt text.
+ * is appended to measures.jsonl, never the prompt text. When capture_classifier
+ * is "shadow", the Stage 3A gate and typed extraction run after the
+ * deterministic capture and append predictions to shadow.jsonl only.
  *
  * A broken capture must never block a turn: every error exits 0 with no output,
  * and nothing ever goes to stdout, since a pre_agent stdout could reach the model.
@@ -16,7 +18,8 @@
 
 import { parentSessionId, projectDir, readEvent } from '../_shared/vibe-hook.ts';
 import { appendLog, applyCandidates, scoreTurn } from '../lib/capture.ts';
-import { captureAutoWrite } from '../lib/config.ts';
+import { captureShadow } from '../lib/capture-classifier.ts';
+import { captureAutoWrite, captureClassifier } from '../lib/config.ts';
 import { recordCapture } from '../lib/measures.ts';
 import { Store, memoryRoot } from '../lib/memory-store.ts';
 
@@ -47,6 +50,10 @@ const main = async (): Promise<void> => {
     applyCandidates(cwd, root, entries, autoWrite);
     appendLog(cwd, root, entries);
     recordCapture(cwd, event.session_id, entries, autoWrite, root);
+  }
+
+  if ('shadow' === captureClassifier(root)) {
+    await captureShadow(cwd, root, event.session_id, prompt, turnId);
   }
 };
 

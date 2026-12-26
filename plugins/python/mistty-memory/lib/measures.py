@@ -41,8 +41,10 @@ Label JSONL files for `eval` (blank lines and corrupt lines are skipped):
                     Aliases for adhered: followed, complied, ok, pass, label.
                     rule_adherence = adhered rows / labelled rows.
 
-Eval JSON has duplicate_rate, capture_precision, capture_recall and
-rule_adherence (null when a denominator is zero) plus the raw counts.
+Eval JSON has duplicate_rate, capture_precision, capture_recall,
+shadow_capture_precision, shadow_capture_recall and rule_adherence (null when a
+denominator is zero) plus the raw counts. Shadow capture scores the Stage 3A
+shadow log against the same capture labels.
 """
 
 from __future__ import annotations
@@ -53,6 +55,7 @@ import os
 from typing import Any, Iterable
 
 from capture import read_log, redact
+from shadow import read_shadow
 from memory_store import (
     CLOSED,
     CONTESTED,
@@ -430,6 +433,52 @@ def _eval_capture(cwd: Path, root: Path | None, labels: Path | None) -> dict[str
     }
 
 
+def _eval_capture_shadow(cwd: Path, root: Path | None, labels: Path | None) -> dict[str, Any]:
+    tp = fp = fn = tn = 0
+    if labels is not None:
+        ids: set[str] = set()
+        statements: set[str] = set()
+        for entry in read_shadow(cwd, root):
+            if entry.get("status") != "ok" or not isinstance(entry.get("candidates"), list):
+                continue
+            for candidate in entry["candidates"]:
+                if not isinstance(candidate, dict):
+                    continue
+                ref = candidate.get("id")
+                if isinstance(ref, str):
+                    ids.add(ref)
+                statement = candidate.get("statement")
+                if isinstance(statement, str):
+                    statements.add(normalize(statement))
+        for row in _read_jsonl(labels):
+            actual = _label_bool(row, CAPTURE_BOOL_KEYS)
+            if actual is None:
+                continue
+            ref = row.get("id")
+            statement = row.get("statement")
+            predicted = (isinstance(ref, str) and ref in ids) or (
+                isinstance(statement, str) and normalize(redact(statement)) in statements
+            )
+            if actual and predicted:
+                tp += 1
+            elif actual and not predicted:
+                fn += 1
+            elif predicted:
+                fp += 1
+            else:
+                tn += 1
+    precision = _ratio(tp, tp + fp)
+    recall = _ratio(tp, tp + fn)
+    return {
+        "true_positive": tp,
+        "false_positive": fp,
+        "false_negative": fn,
+        "true_negative": tn,
+        "precision": precision,
+        "recall": recall,
+    }
+
+
 def _eval_duplicates(cwd: Path, root: Path | None, labels: Path | None) -> dict[str, Any]:
     total = 0
     duplicates = 0
@@ -476,11 +525,14 @@ def evaluate(
     """Compute duplicate rate, capture precision/recall and rule adherence."""
     duplicates = _eval_duplicates(cwd, root, duplicate_labels)
     capture = _eval_capture(cwd, root, capture_labels)
+    shadow_capture = _eval_capture_shadow(cwd, root, capture_labels)
     rules = _eval_rules(rule_labels)
     return {
         "duplicate_rate": duplicates["rate"],
         "capture_precision": capture["precision"],
         "capture_recall": capture["recall"],
+        "shadow_capture_precision": shadow_capture["precision"],
+        "shadow_capture_recall": shadow_capture["recall"],
         "rule_adherence": rules["rate"],
         "duplicates": {
             "source": duplicates["source"],
@@ -492,6 +544,12 @@ def evaluate(
             "false_positive": capture["false_positive"],
             "false_negative": capture["false_negative"],
             "true_negative": capture["true_negative"],
+        },
+        "capture_shadow": {
+            "true_positive": shadow_capture["true_positive"],
+            "false_positive": shadow_capture["false_positive"],
+            "false_negative": shadow_capture["false_negative"],
+            "true_negative": shadow_capture["true_negative"],
         },
         "rules": {"total": rules["total"], "adhered": rules["adhered"], "violated": rules["violated"]},
     }
@@ -506,6 +564,7 @@ def _rate_text(value: Any) -> str:
 def format_eval(result: dict[str, Any]) -> str:
     duplicates = result["duplicates"]
     capture = result["capture"]
+    capture_shadow = result["capture_shadow"]
     rules = result["rules"]
     lines = [
         f"duplicate rate: {_rate_text(result['duplicate_rate'])} "
@@ -514,6 +573,10 @@ def format_eval(result: dict[str, Any]) -> str:
         f"(tp {capture['true_positive']}, fp {capture['false_positive']})",
         f"capture recall: {_rate_text(result['capture_recall'])} "
         f"(tp {capture['true_positive']}, fn {capture['false_negative']})",
+        f"shadow capture precision: {_rate_text(result['shadow_capture_precision'])} "
+        f"(tp {capture_shadow['true_positive']}, fp {capture_shadow['false_positive']})",
+        f"shadow capture recall: {_rate_text(result['shadow_capture_recall'])} "
+        f"(tp {capture_shadow['true_positive']}, fn {capture_shadow['false_negative']})",
         f"rule adherence: {_rate_text(result['rule_adherence'])} "
         f"({rules['adhered']}/{rules['total']})",
     ]

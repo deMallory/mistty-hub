@@ -10,6 +10,10 @@ on its own key only.
 capture_auto_write defaults to true: the capture hook admits every scored
 candidate through Store.admit during the soak. Set it to false to keep the
 legacy log-only behavior, where candidates wait for `accept`.
+
+capture_classifier defaults to "off"; "shadow" enables the Stage 3A capture
+classifier pass, which logs predictions to shadow.jsonl and never changes the
+store.
 """
 
 from __future__ import annotations
@@ -24,8 +28,10 @@ from memory_store import memory_root
 
 CONFIG_FILE = "config.json"
 MODEL_TASKS = ("triage", "capture", "dedup", "prose")
+CAPTURE_CLASSIFIER_MODES = ("off", "shadow")
 DEFAULT_CONFIG: dict[str, Any] = {
     "capture_auto_write": True,
+    "capture_classifier": "off",
     "mistral_base_url": "https://api.eu.mistral.ai/v1",
     "mistral_model": "mistral-5-nano",
     "mistral_models": {
@@ -95,6 +101,9 @@ def load_config(root: Path | None = None) -> dict[str, Any]:
         return config
     if isinstance(raw.get("capture_auto_write"), bool):
         config["capture_auto_write"] = raw["capture_auto_write"]
+    value = raw.get("capture_classifier")
+    if isinstance(value, str) and value in CAPTURE_CLASSIFIER_MODES:
+        config["capture_classifier"] = value
     for key in ("mistral_base_url", "mistral_model"):
         value = raw.get(key)
         if isinstance(value, str) and value:
@@ -142,6 +151,10 @@ def load_config(root: Path | None = None) -> dict[str, Any]:
 
 def capture_auto_write(root: Path | None = None) -> bool:
     return bool(load_config(root)["capture_auto_write"])
+
+
+def capture_classifier(root: Path | None = None) -> str:
+    return str(load_config(root)["capture_classifier"])
 
 
 def model_for(task: str, root: Path | None = None) -> str:
